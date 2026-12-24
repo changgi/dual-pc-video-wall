@@ -1,0 +1,14 @@
+# 영상 파일 (용량이 커서 저장소에 올리지 않음)
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# 편집기
+.vscode/
+*.swp
