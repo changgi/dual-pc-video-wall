@@ -5,6 +5,8 @@ REM SyncPlay + mpv 한 번에 실행 (양쪽 PC에서 각각 실행)
 REM 사용법: start-wall.bat left^|right "영상파일경로" [half^|fill] [방이름] [서버주소]
 REM 예:     start-wall.bat left  "C:\Videos\myvideo.mp4" fill wall01
 REM         start-wall.bat right "C:\Videos\myvideo.mp4" fill wall01
+REM 베젤 보정: 실행 전에 set BEZEL=0.04 (두 화면 사이 테두리 폭 / 화면 한 대의 가로 폭)
+REM 반복 재생: 실행 전에 set LOOP=1
 
 if "%~2"=="" goto usage
 set "SIDE=%~1"
@@ -16,16 +18,19 @@ if "%MODE%"=="" set "MODE=half"
 if "%ROOM%"=="" set "ROOM=videowall"
 if "%HOST%"=="" set "HOST=syncplay.pl:8995"
 
+if "%BEZEL%"=="" set "BEZEL=0"
 set "X=0"
-if /i "%SIDE%"=="right" set "X=iw/2"
+if /i "%SIDE%"=="right" set "X=iw*(1+%BEZEL%)/(2+%BEZEL%)"
 if /i not "%SIDE%"=="left" if /i not "%SIDE%"=="right" goto usage
 
-set "VF=crop=iw/2:ih:%X%:0"
-if /i "%MODE%"=="fill" set "VF=crop=iw/2:iw*9/32:%X%:(ih-iw*9/32)/2"
+set "VF=crop=iw/(2+%BEZEL%):ih:%X%:0"
+if /i "%MODE%"=="fill" set "VF=crop=iw/(2+%BEZEL%):iw*9/(16*(2+%BEZEL%)):%X%:(ih-iw*9/(16*(2+%BEZEL%)))/2"
 
 REM 오른쪽 PC는 소리를 꺼서 울림을 막음
 set "MUTE="
 if /i "%SIDE%"=="right" set "MUTE=--mute=yes"
+set "LOOPOPT="
+if "%LOOP%"=="1" set "LOOPOPT=--loop-file=inf"
 
 if not exist "%VIDEO%" goto novideo
 
@@ -38,9 +43,9 @@ set "MPV="
 for /f "delims=" %%i in ('where mpv.exe 2^>nul') do if not defined MPV set "MPV=%%i"
 if "%MPV%"=="" goto nompv
 
-echo 위치: %SIDE% / 모드: %MODE% / 방: %ROOM% / 서버: %HOST%
+echo 위치: %SIDE% / 모드: %MODE% / 방: %ROOM% / 서버: %HOST% / 베젤: %BEZEL%
 echo 필터: %VF%
-"%SYNCPLAY%" --no-gui -a %HOST% -n PC-%SIDE% -r %ROOM% --player-path "%MPV%" "%VIDEO%" -- --fs --border=no "--vf=%VF%" %MUTE%
+"%SYNCPLAY%" --no-gui -a %HOST% -n PC-%SIDE% -r %ROOM% --player-path "%MPV%" "%VIDEO%" -- --fs --border=no "--vf=%VF%" %MUTE% %LOOPOPT%
 goto :eof
 
 :usage

@@ -10,8 +10,10 @@ if "%~1"=="" goto usage
 set "MODE=%~2"
 if "%MODE%"=="" set "MODE=half"
 
-set "VF=crop=iw/2:ih:iw/2:0"
-if /i "%MODE%"=="fill" set "VF=crop=iw/2:iw*9/32:iw/2:(ih-iw*9/32)/2"
+REM 베젤 보정: 실행 전에 set BEZEL=0.04 (테두리 폭 / 화면 한 대의 가로 폭)
+if "%BEZEL%"=="" set "BEZEL=0"
+set "VF=crop=iw/(2+%BEZEL%):ih:iw*(1+%BEZEL%)/(2+%BEZEL%):0"
+if /i "%MODE%"=="fill" set "VF=crop=iw/(2+%BEZEL%):iw*9/(16*(2+%BEZEL%)):iw*(1+%BEZEL%)/(2+%BEZEL%):(ih-iw*9/(16*(2+%BEZEL%)))/2"
 
 echo 오른쪽 PC - 모드: %MODE%
 echo 필터: %VF%
