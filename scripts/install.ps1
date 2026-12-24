@@ -3,7 +3,10 @@
 
 param(
     [ValidateSet("left", "right")]
-    [string]$Position = "left"
+    [string]$Position = "left",
+
+    # 지정하면 이 PC의 mpv 기본 설정을 비디오 월용으로 덮어씀 (mpv가 항상 절반만 표시)
+    [switch]$ApplyMpvConfig
 )
 
 Write-Host "========================================" -ForegroundColor Cyan
@@ -59,9 +62,16 @@ if ($Position -eq "left") {
     Write-Host "오른쪽 PC 설정 적용" -ForegroundColor Yellow
 }
 
-if (Test-Path $configFile) {
-    Copy-Item $configFile "$mpvConfigDir\mpv.conf" -Force
-    Write-Host "설정 파일 복사 완료: $mpvConfigDir\mpv.conf" -ForegroundColor Green
+if (-not $ApplyMpvConfig) {
+    Write-Host "mpv 기본 설정은 건드리지 않았습니다. (start-wall.bat 사용 시 불필요)" -ForegroundColor Yellow
+} elseif (Test-Path $configFile) {
+    $target = "$mpvConfigDir\mpv.conf"
+    if (Test-Path $target) {
+        Copy-Item $target "$target.bak" -Force
+        Write-Host "기존 설정 백업: $target.bak" -ForegroundColor Yellow
+    }
+    Copy-Item $configFile $target -Force
+    Write-Host "설정 파일 복사 완료: $target" -ForegroundColor Green
 }
 
 Write-Host ""
@@ -70,8 +80,8 @@ Write-Host "  설치 완료!" -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "다음 단계:" -ForegroundColor Yellow
-Write-Host "1. SyncPlay 실행"
-Write-Host "2. 같은 방 이름으로 접속"
-Write-Host "3. 영상 파일 열기"
+Write-Host "1. 새 창(터미널)을 열기 - 설치된 프로그램 경로가 새 창부터 적용됩니다"
+Write-Host "2. 양쪽 PC의 같은 경로에 영상 파일 복사"
+Write-Host "3. scripts\start-wall.bat $Position ""영상경로"" 실행"
 Write-Host ""
 Write-Host "이 PC 위치: $Position" -ForegroundColor Cyan

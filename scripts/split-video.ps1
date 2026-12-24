@@ -8,7 +8,10 @@ param(
     [ValidateSet("horizontal", "vertical", "2x2")]
     [string]$Layout = "horizontal",
 
-    [string]$OutputDir = ""
+    [string]$OutputDir = "",
+
+    # horizontal 전용: 16:9 영상의 가운데 띠(32:9)만 잘라 두 화면을 꽉 채움
+    [switch]$Fill
 )
 
 Write-Host "========================================" -ForegroundColor Cyan
@@ -48,11 +51,13 @@ switch ($Layout) {
         # 좌우 분할 (2대)
         Write-Host "[1/2] 왼쪽 절반 생성 중..." -ForegroundColor Green
         $leftOutput = Join-Path $OutputDir "${baseName}_left${extension}"
-        ffmpeg -i $InputFile -vf "crop=iw/2:ih:0:0" -c:a copy $leftOutput -y
+        $h = "ih"; $y = "0"
+        if ($Fill) { $h = "iw*9/32"; $y = "(ih-iw*9/32)/2" }
+        ffmpeg -i $InputFile -vf "crop=iw/2:${h}:0:${y}" -c:a copy $leftOutput -y
 
         Write-Host "[2/2] 오른쪽 절반 생성 중..." -ForegroundColor Green
         $rightOutput = Join-Path $OutputDir "${baseName}_right${extension}"
-        ffmpeg -i $InputFile -vf "crop=iw/2:ih:iw/2:0" -c:a copy $rightOutput -y
+        ffmpeg -i $InputFile -vf "crop=iw/2:${h}:iw/2:${y}" -an $rightOutput -y
 
         Write-Host ""
         Write-Host "완료!" -ForegroundColor Green

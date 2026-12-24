@@ -1,6 +1,6 @@
-# 🖥️ Dual PC Video Wall
+# Dual PC Video Wall
 
-일체형 PC 2대로 하나의 영상을 동기화 재생하는 비디오 월 시스템
+일체형 PC 2대를 나란히 놓고, 하나의 영상을 좌우로 이어서 동기화 재생하는 비디오 월 도구 모음입니다.
 
 ```
 ┌─────────────┬─────────────┐
@@ -9,186 +9,166 @@
 └─────────────┴─────────────┘
 ```
 
-## 📋 요구사항
+두 PC는 서로 다른 컴퓨터라서 케이블로 화면을 잇는 방식이 아닙니다. 각 PC가 같은 영상 파일을 열어 자기 쪽 절반만 보여 주고, [Syncplay](https://syncplay.pl)가 두 PC의 재생 위치를 네트워크로 맞춥니다. 합창단의 두 파트가 같은 악보를 보고 지휘자(Syncplay)의 박자에 맞추는 것과 같습니다.
 
-- Windows 10/11 일체형 PC 2대
-- 같은 네트워크(WiFi 또는 LAN) 연결
-- 동일한 영상 파일 (양쪽 PC에 복사)
+## 요구사항
 
-## 🚀 빠른 시작
+- Windows 10/11 일체형 PC 2대 (화면 해상도가 같을 것, 예: 둘 다 1920×1080)
+- 두 PC가 인터넷 또는 같은 네트워크에 연결 (유선 LAN 권장)
+- 같은 영상 파일을 양쪽 PC의 같은 경로에 복사
 
-### 1단계: 양쪽 PC에 소프트웨어 설치
+## 빠른 시작
 
-PowerShell을 **관리자 권한**으로 실행 후 (또는 `scripts\install.ps1 -Position left|right` 한 번 실행):
+### 1. 설치 (양쪽 PC 모두)
+
+PowerShell을 관리자 권한으로 열고 이 폴더에서 실행합니다.
 
 ```powershell
-# winget으로 설치
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\install.ps1 -Position left     # 오른쪽 PC는 right
+```
+
+mpv(재생기), Syncplay(동기화), FFmpeg(영상 분할용)가 설치됩니다. 직접 설치하려면:
+
+```powershell
 winget install -e --id shinchiro.mpv
 winget install -e --id Syncplay.Syncplay
-winget install -e --id Gyan.FFmpeg   # 영상 분할을 쓸 때만
+winget install -e --id Gyan.FFmpeg
 ```
 
-또는 직접 다운로드:
-- [mpv](https://mpv.io/installation/)
-- [SyncPlay](https://syncplay.pl/download/)
+설치 후에는 **새 창을 열어야** 프로그램 경로가 인식됩니다.
 
-### 2단계: 영상 파일 준비
+### 2. 영상 복사
 
-**양쪽 PC의 같은 경로**에 동일한 영상 파일을 복사합니다.
+양쪽 PC의 같은 위치에 같은 파일을 둡니다. 예: `C:\Videos\myvideo.mp4`
 
-```
-예: C:\Videos\myvideo.mp4
-```
+### 3. 실행
 
-### 3단계: SyncPlay 설정
+왼쪽 PC:
 
-양쪽 PC에서 SyncPlay 실행 후 동일하게 설정:
-
-| 설정 항목 | 값 |
-|----------|-----|
-| 서버 주소 | `syncplay.pl:8995` (공용) 또는 한쪽 PC의 IP |
-| 방 이름 | 같은 이름 (예: `myroom123`) |
-| 사용자 이름 | 각각 다르게 (예: `PC1`, `PC2`) |
-| 미디어 플레이어 | mpv 경로 선택 |
-
-### 4단계: mpv 추가 인수 설정
-
-SyncPlay 설정 → 추가 플레이어 인수:
-
-**PC #1 (왼쪽 절반):**
-```
---fs --vf=crop=iw/2:ih:0:0
+```bat
+scripts\start-wall.bat left "C:\Videos\myvideo.mp4" fill wall01
 ```
 
-**PC #2 (오른쪽 절반):**
+오른쪽 PC:
+
+```bat
+scripts\start-wall.bat right "C:\Videos\myvideo.mp4" fill wall01
 ```
---fs --vf=crop=iw/2:ih:iw/2:0
+
+인수는 `위치 영상경로 [모드] [방이름] [서버주소]` 순서입니다.
+
+| 인수 | 값 | 기본값 |
+|------|-----|--------|
+| 위치 | `left` / `right` | (필수) |
+| 모드 | `half` / `fill` (아래 설명) | `half` |
+| 방이름 | 두 PC가 같은 값. 남과 겹치지 않게 고유하게 | `videowall` |
+| 서버주소 | Syncplay 서버 | `syncplay.pl:8995` (공용) |
+
+한쪽에서 스페이스바로 재생/일시정지하면 다른 쪽도 따라옵니다. 오른쪽 PC는 소리가 자동으로 꺼집니다(양쪽에서 동시에 나면 울리기 때문).
+
+## 모드 고르기: half 와 fill
+
+화면 2대를 붙이면 전체 비율이 32:9(가로로 아주 긴 띠)가 됩니다. 영상 비율에 따라 모드를 고릅니다.
+
+| 영상 | 모드 | 결과 |
+|------|------|------|
+| 32:9 (예: 3840×1080) | `half` | 좌우로 반 나눠 그대로 꽉 참 |
+| 16:9 (일반 영상) | `fill` | 영상 가운데 띠만 잘라 두 화면을 꽉 채움. **위아래가 각각 25%씩 잘림** |
+| 16:9 | `half` | 잘리지 않지만 각 화면 좌우에 검은 여백이 생겨 가운데가 끊김 |
+
+16:9 영상을 `half`로 틀면 각 화면이 세로로 긴 조각(8:9)을 받는데, mpv는 영상을 늘리지 않고 비율을 지키므로 좌우에 검은 띠가 남습니다. 신문 한 면을 반으로 접어 두 개의 가로 액자에 넣는 셈입니다. 화면을 빈틈없이 채우려면 `fill`을 쓰거나 처음부터 32:9로 영상을 만드세요.
+
+```
+16:9 원본            fill 로 쓰는 영역
+┌──────────────┐     ┌──────────────┐
+│              │     │░░░ 잘림 ░░░░░│
+│              │  →  │ 왼쪽  │ 오른쪽│
+│              │     │░░░ 잘림 ░░░░░│
+└──────────────┘     └──────────────┘
 ```
 
-### 5단계: 재생
+사용하는 mpv 필터:
 
-1. 양쪽 SyncPlay가 같은 방에 접속 확인
-2. 한쪽에서 영상 파일 열기
-3. 자동 동기화 재생!
+| 모드 | 왼쪽 | 오른쪽 |
+|------|------|--------|
+| half | `crop=iw/2:ih:0:0` | `crop=iw/2:ih:iw/2:0` |
+| fill | `crop=iw/2:iw*9/32:0:(ih-iw*9/32)/2` | `crop=iw/2:iw*9/32:iw/2:(ih-iw*9/32)/2` |
 
----
+`iw`, `ih`는 영상의 가로·세로 픽셀 수입니다. `crop=가로:세로:x시작:y시작` 형식이며, `iw*9/32`는 "가로의 9/32 높이"로 32:9 띠의 높이를 뜻합니다.
 
-## 📁 프로젝트 구조
+## 프로젝트 구조
 
 ```
 dual-pc-video-wall/
 ├── README.md
 ├── LICENSE
 ├── scripts/
-│   ├── install.ps1      # 자동 설치 스크립트
-│   ├── split-video.ps1  # 영상 분할 스크립트
-│   ├── play-left.bat    # 왼쪽 PC 재생
-│   └── play-right.bat   # 오른쪽 PC 재생
+│   ├── install.ps1      # 프로그램 설치
+│   ├── start-wall.bat   # Syncplay + mpv 동기화 재생 (평소에 쓰는 것)
+│   ├── play-left.bat    # 왼쪽 단독 재생 (화면 맞춤 확인용, 동기화 없음)
+│   ├── play-right.bat   # 오른쪽 단독 재생
+│   └── split-video.ps1  # 영상을 미리 좌/우 파일로 분할
 └── config/
-    ├── mpv-left.conf    # 왼쪽 PC mpv 설정
-    └── mpv-right.conf   # 오른쪽 PC mpv 설정
+    ├── mpv-left.conf    # (선택) mpv 기본 설정을 왼쪽용으로 고정
+    └── mpv-right.conf   # (선택) 오른쪽용
 ```
 
----
+`config/`의 파일은 `start-wall.bat`을 쓰면 필요 없습니다. mpv를 어떻게 열어도 항상 절반만 보이게 고정하고 싶을 때만 `install.ps1 -Position left -ApplyMpvConfig`로 적용하세요(기존 설정은 `mpv.conf.bak`으로 백업).
 
-## 🎬 배열 옵션
+## 화면 맞춤 확인
 
-### 좌우 배열 (기본)
-```
-┌───────┬───────┐
-│ PC #1 │ PC #2 │
-└───────┴───────┘
-```
+동기화 없이 한 PC에서 자기 쪽 화면만 확인할 수 있습니다.
 
-| PC | crop 필터 |
-|----|-----------|
-| 왼쪽 | `crop=iw/2:ih:0:0` |
-| 오른쪽 | `crop=iw/2:ih:iw/2:0` |
-
-### 상하 배열
-```
-┌───────┐
-│ PC #1 │
-├───────┤
-│ PC #2 │
-└───────┘
+```bat
+scripts\play-left.bat "C:\Videos\myvideo.mp4" fill
 ```
 
-| PC | crop 필터 |
-|----|-----------|
-| 위 | `crop=iw:ih/2:0:0` |
-| 아래 | `crop=iw:ih/2:0:ih/2` |
+## 대안: 영상을 미리 분할
 
-### 2x2 배열 (4대)
-```
-┌───────┬───────┐
-│ PC #1 │ PC #2 │
-├───────┼───────┤
-│ PC #3 │ PC #4 │
-└───────┴───────┘
-```
-
-| PC | crop 필터 |
-|----|-----------|
-| 좌상 | `crop=iw/2:ih/2:0:0` |
-| 우상 | `crop=iw/2:ih/2:iw/2:0` |
-| 좌하 | `crop=iw/2:ih/2:0:ih/2` |
-| 우하 | `crop=iw/2:ih/2:iw/2:ih/2` |
-
----
-
-## 🔧 대안: 영상 미리 분할
-
-동기화가 불안정하면 FFmpeg로 영상을 미리 분할:
+PC 성능이 낮아 실시간 자르기가 버겁다면 파일을 미리 나눠 둡니다.
 
 ```powershell
-# 왼쪽 절반 (PC1용)
-ffmpeg -i input.mp4 -vf "crop=iw/2:ih:0:0" left.mp4
-
-# 오른쪽 절반 (PC2용)
-ffmpeg -i input.mp4 -vf "crop=iw/2:ih:iw/2:0" right.mp4
+.\scripts\split-video.ps1 -InputFile "C:\Videos\myvideo.mp4" -Layout horizontal -Fill
 ```
 
-> 분할한 두 파일에는 소리가 똑같이 들어갑니다. 양쪽 PC에서 동시에 소리가 나면 울릴 수 있으니 한쪽 PC는 음소거(mpv에서 `m` 키)하세요.
+`myvideo_left.mp4`, `myvideo_right.mp4`가 생깁니다(오른쪽 파일은 소리 없음). `-Fill`을 빼면 half 방식으로 나눕니다. 이 경우 두 PC가 서로 다른 파일을 열게 되므로 Syncplay가 "파일이 다르다"고 알릴 수 있지만 재생 위치 동기화는 그대로 됩니다. 분할 파일은 mpv로 그냥 전체화면 재생하면 되고, Syncplay 창에서 직접 파일을 여세요(`start-wall.bat`은 자르기 필터를 또 적용하므로 분할 파일에는 쓰지 않습니다).
 
-또는 `scripts/split-video.ps1` 스크립트 사용:
+`-Layout vertical`(상하 2대), `-Layout 2x2`(4대)도 지원합니다.
 
-```powershell
-.\scripts\split-video.ps1 -InputFile "C:\Videos\myvideo.mp4" -Layout "horizontal"
-```
+## 다른 배열의 필터
 
----
+| 배열 | 위치 | 필터 |
+|------|------|------|
+| 상하 2대 | 위 / 아래 | `crop=iw:ih/2:0:0` / `crop=iw:ih/2:0:ih/2` |
+| 2×2 4대 | 좌상 / 우상 | `crop=iw/2:ih/2:0:0` / `crop=iw/2:ih/2:iw/2:0` |
+| 2×2 4대 | 좌하 / 우하 | `crop=iw/2:ih/2:0:ih/2` / `crop=iw/2:ih/2:iw/2:ih/2` |
 
-## ⚠️ 문제 해결
+2×2는 전체가 16:9이므로 일반 영상이 잘림 없이 꽉 찹니다.
 
-| 문제 | 해결 방법 |
+## 문제 해결
+
+| 증상 | 확인할 것 |
 |------|-----------|
-| 싱크가 안 맞음 | 유선 LAN 연결 권장, WiFi 지연 발생 가능 |
-| 영상이 늘어남 | 원본 32:9 또는 21:9 비율 영상 사용 |
-| mpv가 실행 안 됨 | SyncPlay에서 mpv.exe 경로 직접 지정 |
-| 방 접속 실패 | 방화벽에서 SyncPlay 허용 |
+| 화면 좌우에 검은 띠 | 16:9 영상을 `half`로 재생 중. `fill`로 바꾸기 |
+| 두 화면이 살짝 어긋남 | 유선 LAN 사용. 공용 서버 대신 같은 네트워크 안에 Syncplay 서버를 두면 지연이 줄어듦 |
+| 가운데 이음매에서 그림이 어색함 | 화면 테두리(베젤) 두께만큼 그림이 가려지지 않고 건너뛰어 보이는 현상. 이 도구는 베젤 보정을 하지 않음 |
+| `mpv.exe 를 찾지 못했습니다` | 설치 후 새 창을 열어 다시 실행 |
+| `Syncplay.exe 를 찾지 못했습니다` | 기본 위치가 아닌 곳에 설치된 경우 `start-wall.bat`의 경로 수정 |
+| 방 접속 실패 | 방화벽에서 Syncplay 허용, 서버 주소 확인 |
+| 스크립트 실행이 차단됨 | `Set-ExecutionPolicy -Scope Process Bypass` 후 실행 |
 
----
+## 검증 상태
 
-## 📺 최적 영상 비율
+- 자르기 필터 4종(half/fill × 좌/우)은 FFmpeg로 1920×1080 시험 영상에 적용해 결과 크기를 확인했습니다(half 960×1080, fill 960×540).
+- `.bat`/`.ps1` 스크립트와 Syncplay 연동은 아직 실제 Windows PC에서 실행해 보지 않았습니다. 문제가 있으면 이슈로 알려 주세요.
 
-| 배열 | 최적 비율 | 해상도 예시 |
-|------|-----------|-------------|
-| 좌우 2대 | 32:9 | 3840×1080 |
-| 상하 2대 | 8:9 | 1920×2160 |
-| 2×2 (4대) | 16:9 | 3840×2160 (4K) |
-
-일반 16:9 영상을 좌우 2대에 나누면 각 화면이 8:9가 되어 세로로 늘어나 보입니다.
-원본 비율을 유지하려면 처음부터 32:9 영상을 제작하거나, `--keepaspect` 옵션을 사용하세요.
-
----
-
-## 📄 라이선스
+## 라이선스
 
 MIT License
 
-## 👤 Author
+## 만든 사람
 
-Song Chang-gi (카일)  
-GitHub: https://github.com/changgi  
+Song Chang-gi
+GitHub: https://github.com/changgi
 Email: chgsong@naver.com

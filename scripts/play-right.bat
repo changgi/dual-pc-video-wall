@@ -1,21 +1,25 @@
 @echo off
 chcp 65001 >nul
-REM 오른쪽 PC용 재생 스크립트
-REM 사용법: play-right.bat "영상파일경로"
+setlocal
+REM 오른쪽 PC 단독 재생 (동기화 없이 화면 맞춤 확인용)
+REM 사용법: play-right.bat "영상파일경로" [half^|fill]
+REM   half : 영상을 좌우로 그대로 반 나눔 (32:9 영상용, 기본값)
+REM   fill : 16:9 영상의 가운데 띠만 잘라 두 화면을 꽉 채움 (위아래가 잘림)
 
-if "%~1"=="" (
-    echo 사용법: play-right.bat "영상파일경로"
-    echo 예: play-right.bat "C:\Videos\myvideo.mp4"
-    pause
-    exit /b 1
-)
+if "%~1"=="" goto usage
+set "MODE=%~2"
+if "%MODE%"=="" set "MODE=half"
 
-echo ========================================
-echo   오른쪽 PC - 비디오 월 재생
-echo ========================================
-echo.
-echo 영상: %~1
-echo 모드: 오른쪽 절반 (crop=iw/2:ih:iw/2:0)
-echo.
+set "VF=crop=iw/2:ih:iw/2:0"
+if /i "%MODE%"=="fill" set "VF=crop=iw/2:iw*9/32:iw/2:(ih-iw*9/32)/2"
 
-mpv --fs --no-border --vf=crop=iw/2:ih:iw/2:0 "%~1"
+echo 오른쪽 PC - 모드: %MODE%
+echo 필터: %VF%
+mpv --fs --border=no "--vf=%VF%" "%~1"
+goto :eof
+
+:usage
+echo 사용법: play-right.bat "영상파일경로" [half^|fill]
+echo 예: play-right.bat "C:\Videos\myvideo.mp4" fill
+pause
+exit /b 1
