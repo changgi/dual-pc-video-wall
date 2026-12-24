@@ -34,14 +34,20 @@ if "%LOOP%"=="1" set "LOOPOPT=--loop-file=inf"
 
 if not exist "%VIDEO%" goto novideo
 
-set "SYNCPLAY="
-if exist "%ProgramFiles%\Syncplay\Syncplay.exe" set "SYNCPLAY=%ProgramFiles%\Syncplay\Syncplay.exe"
-if exist "%ProgramFiles(x86)%\Syncplay\Syncplay.exe" set "SYNCPLAY=%ProgramFiles(x86)%\Syncplay\Syncplay.exe"
-if "%SYNCPLAY%"=="" goto nosyncplay
+REM Syncplay 찾기: 환경변수 SYNCPLAY 로 직접 지정 가능
+if defined SYNCPLAY if not exist "%SYNCPLAY%" set "SYNCPLAY="
+if not defined SYNCPLAY if exist "%ProgramFiles%\Syncplay\Syncplay.exe" set "SYNCPLAY=%ProgramFiles%\Syncplay\Syncplay.exe"
+if not defined SYNCPLAY if exist "%ProgramFiles(x86)%\Syncplay\Syncplay.exe" set "SYNCPLAY=%ProgramFiles(x86)%\Syncplay\Syncplay.exe"
+if not defined SYNCPLAY if exist "%LOCALAPPDATA%\Programs\Syncplay\Syncplay.exe" set "SYNCPLAY=%LOCALAPPDATA%\Programs\Syncplay\Syncplay.exe"
+if not defined SYNCPLAY goto nosyncplay
 
-set "MPV="
-for /f "delims=" %%i in ('where mpv.exe 2^>nul') do if not defined MPV set "MPV=%%i"
-if "%MPV%"=="" goto nompv
+REM mpv 찾기: 환경변수 MPV 로 직접 지정 가능 (예: set "MPV=D:\tools\mpv\mpv.exe")
+if defined MPV if not exist "%MPV%" set "MPV="
+if not defined MPV for /f "delims=" %%i in ('where mpv.exe 2^>nul') do if not defined MPV set "MPV=%%i"
+if not defined MPV if exist "%ProgramFiles%\mpv\mpv.exe" set "MPV=%ProgramFiles%\mpv\mpv.exe"
+if not defined MPV if exist "%ProgramFiles(x86)%\mpv\mpv.exe" set "MPV=%ProgramFiles(x86)%\mpv\mpv.exe"
+if not defined MPV if exist "%LOCALAPPDATA%\Programs\mpv\mpv.exe" set "MPV=%LOCALAPPDATA%\Programs\mpv\mpv.exe"
+if not defined MPV goto nompv
 
 echo 위치: %SIDE% / 모드: %MODE% / 방: %ROOM% / 서버: %HOST% / 베젤: %BEZEL%
 echo 필터: %VF%
@@ -57,10 +63,10 @@ echo [오류] 영상 파일이 없습니다: %VIDEO%
 pause
 exit /b 1
 :nosyncplay
-echo [오류] Syncplay.exe 를 찾지 못했습니다. install.ps1 을 먼저 실행하세요.
+echo [오류] Syncplay.exe 를 찾지 못했습니다. install.ps1 을 실행하거나 set "SYNCPLAY=전체경로" 로 지정하세요.
 pause
 exit /b 1
 :nompv
-echo [오류] mpv.exe 를 찾지 못했습니다. 새 창을 열어 다시 실행하거나 install.ps1 을 실행하세요.
+echo [오류] mpv.exe 를 찾지 못했습니다. install.ps1 을 실행하거나 set "MPV=전체경로" 로 지정하세요.
 pause
 exit /b 1

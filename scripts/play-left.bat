@@ -17,8 +17,20 @@ if /i "%MODE%"=="fill" set "VF=crop=iw/(2+%BEZEL%):iw*9/(16*(2+%BEZEL%)):0:(ih-i
 
 echo 왼쪽 PC - 모드: %MODE%
 echo 필터: %VF%
-mpv --fs --border=no "--vf=%VF%" "%~1"
+REM mpv 찾기: 환경변수 MPV 로 직접 지정 가능 (예: set "MPV=D:\tools\mpv\mpv.exe")
+if defined MPV if not exist "%MPV%" set "MPV="
+if not defined MPV for /f "delims=" %%i in ('where mpv.exe 2^>nul') do if not defined MPV set "MPV=%%i"
+if not defined MPV if exist "%ProgramFiles%\mpv\mpv.exe" set "MPV=%ProgramFiles%\mpv\mpv.exe"
+if not defined MPV if exist "%ProgramFiles(x86)%\mpv\mpv.exe" set "MPV=%ProgramFiles(x86)%\mpv\mpv.exe"
+if not defined MPV if exist "%LOCALAPPDATA%\Programs\mpv\mpv.exe" set "MPV=%LOCALAPPDATA%\Programs\mpv\mpv.exe"
+if not defined MPV goto nompv
+"%MPV%" --fs --border=no "--vf=%VF%" "%~1"
 goto :eof
+
+:nompv
+echo [오류] mpv.exe 를 찾지 못했습니다. install.ps1 을 실행하거나 set "MPV=전체경로" 로 지정하세요.
+pause
+exit /b 1
 
 :usage
 echo 사용법: play-left.bat "영상파일경로" [half^|fill]
