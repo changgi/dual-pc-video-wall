@@ -55,6 +55,7 @@ if "%LEADER%"=="" echo 기준 PC를 자동으로 찾습니다.
 if not "%LEADER%"=="" echo 기준 PC: %LEADER%
 if not "%LEADER%"=="" set "OPTS=%OPTS% --leader %LEADER%"
 %PY% "%WALLSYNC%" follower --video "%VIDEO%" --mpv "%MPV%" --mute %OPTS%
+if errorlevel 1 pause
 goto :eof
 
 :runleader
@@ -62,6 +63,7 @@ echo 이 PC가 기준입니다. 나머지 PC가 모두 연결되면 재생이 �
 echo 자동으로 못 찾는 PC에는 아래 IP 주소 중 같은 네트워크의 것을 넣으세요:
 for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /c:"IPv4"') do echo    %%a
 %PY% "%WALLSYNC%" leader --video "%VIDEO%" --mpv "%MPV%" %OPTS%
+if errorlevel 1 pause
 goto :eof
 
 :usage

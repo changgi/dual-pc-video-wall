@@ -286,7 +286,8 @@ Linux 한 대에서 mpv 여러 개를 화면 출력 없이 실행하고, 0.25초
 - `make-test-video.ps1`로 1920×1080 시험 영상 생성, `split-video.ps1 -Fill`로 좌/우 960×540 파일 생성
 - `.bat`의 사용법 안내, 잘못된 위치·없는 영상·프로그램 미설치 오류 처리, 베젤 보정 필터 문자열 생성
 - winget 패키지 ID 4종(`shinchiro.mpv`, `Python.Python.3.12`, `Syncplay.Syncplay`, `Gyan.FFmpeg`)이 실제로 조회됨
-- `start-wall-lan.bat`이 파이썬을 찾아 wallsync 를 실행하고, mpv 가 바로 꺼지면 오류로 끝나는 것
+- `start-wall-lan.bat`이 파이썬을 찾아 wallsync 를 실행하고, mpv 가 바로 꺼지면 오류로 끝나는 것. 2대(left/right)와 격자(`GRID=2x2`, `1-1`) 인수 처리, 잘못된 칸·모드 거부
+- 격자 자르기 계산 결과가 Linux 와 같음
 - `start-wall.bat`이 영상 폴더에 `syncplay.ini`를 만들고, 이미 있으면 그대로 두는 것
 - wallsync 의 이름 있는 파이프 통신: mpv 대신 같은 방식으로 응답하는 가짜 서버를 띄워 요청 200회를 주고받음 (Python 3.14)
 
