@@ -29,7 +29,9 @@ import sys
 import time
 
 DEFAULT_PORT = 8765
-PING_INTERVAL = 0.2        # follower 가 leader 에게 묻는 간격(초)
+PING_INTERVAL = 0.2        # follower 가 leader 에게 묻는 간격(초), 잘 맞고 있을 때
+FAST_INTERVAL = 0.05       # 아직 맞추는 중이거나 기준 PC가 멈춰 있을 때의 간격(초)
+COARSE = 0.06              # 이보다 크게 어긋나면 평균을 기다리지 않고 바로 고침(초)
 SEEK_THRESHOLD = 1.0       # 이보다 많이 어긋나면 건너뜀(초)
 DEADBAND = 0.008           # 이 안쪽이면 맞은 것으로 봄(초)
 MAX_SPEED_DELTA = 0.25     # 속도 조절 한계(±25%)
@@ -107,6 +109,44 @@ class Mpv:
 
     def set(self, prop, value):
         return self.command("set_property", prop, value)
+
+
+def grid_crop(iw, ih, cols, rows, col, row, fit="fill", bezel=0.0, screen_aspect=16.0 / 9.0):
+    """영상(iw x ih)에서 격자의 한 칸이 보여 줄 영역 (w, h, x, y) 을 계산.
+
+    화면 한 대의 가로를 1로 놓고, 화면 사이 간격(bezel)도 같은 단위로 셉니다.
+    fit="fill": 전체 화면 묶음의 비율에 맞게 영상 가운데를 잘라 빈틈없이 채움
+    fit="half": 영상을 자르지 않고 칸 수대로만 나눔 (비율이 안 맞으면 검은 여백)
+    """
+    total_w = cols + (cols - 1) * bezel
+    total_h = rows / screen_aspect + (rows - 1) * bezel
+    if fit == "fill":
+        canvas = total_w / total_h
+        if iw / ih > canvas:
+            rw, rh = ih * canvas, float(ih)
+        else:
+            rw, rh = float(iw), iw / canvas
+    else:
+        rw, rh = float(iw), float(ih)
+    ox, oy = (iw - rw) / 2.0, (ih - rh) / 2.0
+    w = rw / total_w
+    h = rh / total_h / screen_aspect
+    x = ox + col * (1 + bezel) * rw / total_w
+    y = oy + row * (1 / screen_aspect + bezel) * rh / total_h
+    return int(w) // 2 * 2, int(h) // 2 * 2, int(round(x)), int(round(y))
+
+
+def apply_grid(args, mpv):
+    cols, rows = (int(v) for v in args.grid.lower().split("x"))
+    col, row = (int(v) for v in args.cell.replace("-", ",").split(","))
+    if not (0 <= col < cols and 0 <= row < rows):
+        raise RuntimeError("--cell %s 은 --grid %s 범위를 벗어납니다 (0부터 셉니다)" % (args.cell, args.grid))
+    iw, ih = mpv.get("video-params/w"), mpv.get("video-params/h")
+    if not iw or not ih:
+        raise RuntimeError("영상 크기를 알 수 없습니다")
+    w, h, x, y = grid_crop(iw, ih, cols, rows, col, row, args.fit, args.bezel, args.screen_aspect)
+    mpv.command("vf", "set", "crop=%d:%d:%d:%d" % (w, h, x, y))
+    log("격자 %s 의 칸 %s: 영상 %dx%d 에서 %dx%d (x=%d, y=%d) 를 보여 줍니다" % (args.grid, args.cell, iw, ih, w, h, x, y))
 
 
 def ipc_path():
@@ -210,8 +250,14 @@ def wrap(err, duration, loop):
 def run_follower(args, mpv, proc, duration):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(PING_INTERVAL)
-    leader = (args.leader, args.port)
-    log("기준 PC(leader) %s:%d 를 따라갑니다" % leader)
+    searching = args.leader == "auto"
+    if searching:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        leader = ("255.255.255.255", args.port)
+        log("기준 PC(leader)를 같은 네트워크에서 찾는 중 (UDP %d)..." % args.port)
+    else:
+        leader = (args.leader, args.port)
+        log("기준 PC(leader) %s:%d 를 따라갑니다" % leader)
 
     errs = []
     speed = 1.0
@@ -222,6 +268,8 @@ def run_follower(args, mpv, proc, duration):
     seek_lead = 0.10       # seek 에 걸리는 시간만큼 앞을 겨냥(스스로 보정)
     pending_seek = None
     correct_until = None   # 속도 조절이 끝날 시각
+    rtts = []              # 최근 왕복 시간 (느리게 온 응답을 걸러내는 데 사용)
+    locked = False         # 잘 맞고 있는지 (맞으면 묻는 간격을 늘림)
 
     def set_speed(v):
         nonlocal speed
@@ -230,19 +278,31 @@ def run_follower(args, mpv, proc, duration):
             mpv.set("speed", v)
             speed = v
 
+    next_ping = 0.0
     while proc.poll() is None:
+        # 프레임 간격과 박자가 겹치지 않도록 묻는 간격을 불규칙하게 함
+        wake = next_ping
+        if correct_until is not None:
+            wake = min(wake, correct_until)
+        rest = wake - time.monotonic()
+        if rest > 0:
+            time.sleep(rest)
         t_send = time.monotonic()
+        next_ping = t_send + (PING_INTERVAL if locked else FAST_INTERVAL) * random.uniform(0.6, 1.4)
         ping = {"t": "ping", "c": t_send, "ready": True}
         try:
             sock.sendto(json.dumps(ping).encode("utf-8"), leader)
-        except OSError:
-            time.sleep(PING_INTERVAL)
+        except OSError as e:
+            if not warned:
+                log("보내기 실패 (%s). 계속 시도합니다." % e)
+                warned = True
+            time.sleep(0.5)
             continue
 
         reply = None
         while True:
             try:
-                data, _ = sock.recvfrom(2048)
+                data, src = sock.recvfrom(2048)
             except socket.timeout:
                 break
             except OSError:
@@ -253,12 +313,17 @@ def run_follower(args, mpv, proc, duration):
                 continue
             if m.get("t") == "state" and m.get("c") == t_send:
                 reply = m
+                if searching:
+                    searching = False
+                    leader = (src[0], args.port)
+                    log("기준 PC를 찾았습니다: %s" % src[0])
                 break
         t_recv = time.monotonic()
 
         if reply is None:
             if time.time() - last_reply > LEADER_TIMEOUT and not warned:
-                log("기준 PC 응답이 없습니다. 주소·방화벽(UDP %d)을 확인하세요. 계속 시도합니다." % args.port)
+                log("기준 PC 응답이 없습니다. 기준 PC가 실행 중인지, 방화벽(UDP %d)이 열려 있는지 확인하세요. "
+                    "자동으로 못 찾으면 --leader 에 IP 주소를 직접 넣으세요. 계속 시도합니다." % args.port)
                 warned = True
                 try:
                     set_speed(1.0)
@@ -276,6 +341,12 @@ def run_follower(args, mpv, proc, duration):
             if my_pos is None or reply.get("pos") is None:
                 continue
             rtt = t_recv - t_send
+            rtts.append(rtt)
+            if len(rtts) > 25:
+                rtts.pop(0)
+            best = min(rtts)
+            # 평소보다 많이 늦게 온 응답은 "왕복의 절반" 추정이 부정확하므로 위치 계산에 쓰지 않음
+            noisy = rtt > best + max(0.004, best)
             l_paused = bool(reply.get("pause"))
             target = float(reply["pos"]) + (0.0 if l_paused else rtt / 2.0)
             err = wrap(target - float(my_pos), duration, args.loop)
@@ -284,6 +355,7 @@ def run_follower(args, mpv, proc, duration):
                 # 기준 PC가 멈춰 있으면 같이 멈추고 같은 위치에 섬
                 if not my_paused:
                     mpv.set("pause", True)
+                locked = False     # 재개를 빨리 알아채도록 자주 물음
                 set_speed(1.0)
                 correct_until = None
                 errs.clear()
@@ -312,6 +384,7 @@ def run_follower(args, mpv, proc, duration):
                 mpv.command("seek", max(0.0, dest), "absolute", "exact")
                 set_speed(1.0)
                 correct_until = None
+                locked = False
                 errs.clear()
                 pending_seek = True
                 settle_until = now + 0.6
@@ -327,17 +400,26 @@ def run_follower(args, mpv, proc, duration):
                     settle_until = now + 0.15
                 continue
 
+            if noisy:
+                continue
             errs.append(err)
             if len(errs) > WINDOW:
                 errs.pop(0)
             avg = sum(errs) / len(errs)
 
-            if len(errs) >= MIN_SAMPLES and abs(avg) > args.deadband:
+            # 크게 어긋난 것은 두 번 연속 확인되면 바로, 작은 차이는 여러 번 평균 낸 뒤에 고침
+            coarse = len(errs) >= 2 and min(abs(errs[-1]), abs(errs[-2])) > COARSE and errs[-1] * errs[-2] > 0
+            if coarse:
+                avg = (errs[-1] + errs[-2]) / 2.0
+            if coarse or (len(errs) >= MIN_SAMPLES and abs(avg) > args.deadband):
                 delta = max(-MAX_SPEED_DELTA, min(MAX_SPEED_DELTA, avg / CORRECT_TIME))
                 if abs(delta) < 0.02:
                     delta = 0.02 if delta > 0 else -0.02
                 set_speed(1.0 + delta)
                 correct_until = now + avg / delta   # 이 시간 동안만 속도를 바꿈
+                locked = False
+            elif len(errs) >= MIN_SAMPLES:
+                locked = True
 
             if now - last_report > args.report:
                 log("차이 %+4.0f ms (평균 %+4.0f ms)  속도 %.3f  왕복 %.1f ms"
@@ -346,12 +428,6 @@ def run_follower(args, mpv, proc, duration):
         except (ConnectionError, OSError):
             break
 
-        # 프레임 간격과 박자가 겹치지 않도록 묻는 간격을 불규칙하게 함
-        rest = PING_INTERVAL * random.uniform(0.6, 1.4) - (time.monotonic() - t_send)
-        if correct_until is not None:
-            rest = min(rest, correct_until - time.monotonic())
-        if rest > 0:
-            time.sleep(rest)
     log("mpv 종료 - 마칩니다")
 
 
@@ -365,24 +441,42 @@ def main():
     p = argparse.ArgumentParser(description="mpv 비디오 월 동기화 (같은 네트워크용)")
     p.add_argument("role", choices=["leader", "follower"], help="leader=기준 PC, follower=따라오는 PC")
     p.add_argument("--video", required=True, help="영상 파일 경로")
-    p.add_argument("--leader", help="기준 PC의 IP 주소 (follower 에서 필수)")
+    p.add_argument("--leader", default="auto",
+                   help="기준 PC의 IP 주소. 생략하면 같은 네트워크에서 자동으로 찾음")
     p.add_argument("--port", type=int, default=DEFAULT_PORT, help="UDP 포트 (기본 %d)" % DEFAULT_PORT)
     p.add_argument("--bind", default="", help="leader 가 열 주소 (기본: 모든 주소)")
     p.add_argument("--vf", default="", help="mpv 비디오 필터 (예: crop=iw/2:ih:0:0)")
+    p.add_argument("--grid", help="화면 배열 가로x세로 (예: 2x1, 2x2, 4x1). --cell 과 함께 쓰면 --vf 대신 자동 계산")
+    p.add_argument("--cell", help="이 PC의 칸: 열,행 또는 열-행 (왼쪽 위가 0,0)")
+    p.add_argument("--fit", choices=["fill", "half"], default="fill", help="fill=잘라서 꽉 채움, half=자르지 않고 나눔")
+    p.add_argument("--bezel", type=float, default=0.0, help="화면 사이 간격 / 화면 한 대의 가로 폭 (예: 0.04)")
+    p.add_argument("--screen-aspect", type=float, default=16.0 / 9.0, help=argparse.SUPPRESS)
     p.add_argument("--mpv", default="mpv", help="mpv 실행 파일 경로")
     p.add_argument("--mute", action="store_true", help="이 PC 소리 끄기")
     p.add_argument("--loop", action="store_true", help="반복 재생")
     p.add_argument("--windowed", action="store_true", help="전체화면 대신 창으로 (시험용)")
-    p.add_argument("--wait", type=int, default=1,
-                   help="leader: 이만큼의 PC가 준비되면 재생 시작 (0=바로 시작, 기본 1)")
+    p.add_argument("--wait", type=int, default=None,
+                   help="leader: 이만큼의 PC가 준비되면 재생 시작 (0=바로 시작, 기본: 나머지 칸 수 또는 1)")
     p.add_argument("--seek-threshold", type=float, default=SEEK_THRESHOLD, help=argparse.SUPPRESS)
     p.add_argument("--deadband", type=float, default=DEADBAND, help=argparse.SUPPRESS)
     p.add_argument("--report", type=float, default=5.0, help="상태를 출력하는 간격(초)")
     args = p.parse_args(argv)
     args.mpv_args = mpv_args
 
-    if args.role == "follower" and not args.leader:
-        p.error("follower 에는 --leader 기준PC주소 가 필요합니다")
+    if bool(args.grid) != bool(args.cell):
+        p.error("--grid 와 --cell 은 함께 써야 합니다")
+    if args.grid and args.vf:
+        p.error("--grid 와 --vf 는 함께 쓸 수 없습니다")
+    if args.grid:
+        try:
+            cols, rows = (int(v) for v in args.grid.lower().split("x"))
+            col, row = (int(v) for v in args.cell.replace("-", ",").split(","))
+        except ValueError:
+            p.error("--grid 는 2x1, --cell 은 0,0 같은 형식이어야 합니다")
+        if cols < 1 or rows < 1 or not (0 <= col < cols and 0 <= row < rows):
+            p.error("--cell %s 은 --grid %s 범위를 벗어납니다 (0부터 셉니다)" % (args.cell, args.grid))
+    if args.wait is None:
+        args.wait = cols * rows - 1 if args.grid else 1
     if not os.path.isfile(args.video):
         p.error("영상 파일이 없습니다: " + args.video)
 
@@ -395,6 +489,8 @@ def main():
     try:
         mpv = Mpv(path, proc=proc)
         duration = wait_loaded(mpv, proc)
+        if args.grid:
+            apply_grid(args, mpv)
         if args.role == "leader":
             run_leader(args, mpv, proc, duration)
         else:
