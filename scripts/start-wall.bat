@@ -49,7 +49,22 @@ if not defined MPV if exist "%ProgramFiles(x86)%\mpv\mpv.exe" set "MPV=%ProgramF
 if not defined MPV if exist "%LOCALAPPDATA%\Programs\mpv\mpv.exe" set "MPV=%LOCALAPPDATA%\Programs\mpv\mpv.exe"
 if not defined MPV goto nompv
 
+REM Syncplay 기본값은 "모두 준비됨" 표시 전에는 재생을 되돌립니다.
+REM 영상 폴더에 설정 파일을 두어, 한쪽에서 스페이스바를 누르면 바로 같이 재생되게 합니다.
+for %%F in ("%VIDEO%") do set "VDIR=%%~dpF"
+if exist "%VDIR%syncplay.ini" goto haveini
+if exist "%VDIR%.syncplay" goto haveini
+> "%VDIR%syncplay.ini" echo [client_settings]
+>> "%VDIR%syncplay.ini" echo readyatstart = True
+>> "%VDIR%syncplay.ini" echo unpauseaction = Always
+>> "%VDIR%syncplay.ini" echo sharedplaylistenabled = False
+>> "%VDIR%syncplay.ini" echo [gui]
+>> "%VDIR%syncplay.ini" echo showosd = False
+echo 설정 파일을 만들었습니다: %VDIR%syncplay.ini
+:haveini
+
 echo 위치: %SIDE% / 모드: %MODE% / 방: %ROOM% / 서버: %HOST% / 베젤: %BEZEL%
+echo 두 PC가 모두 접속한 뒤, 한쪽에서 스페이스바를 누르면 같이 재생됩니다.
 echo 필터: %VF%
 "%SYNCPLAY%" --no-gui -a %HOST% -n PC-%SIDE% -r %ROOM% --player-path "%MPV%" "%VIDEO%" -- --fs --border=no "--vf=%VF%" %MUTE% %LOOPOPT%
 goto :eof

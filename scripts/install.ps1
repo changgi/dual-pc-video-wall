@@ -6,7 +6,10 @@ param(
     [string]$Position = "left",
 
     # 지정하면 이 PC의 mpv 기본 설정을 비디오 월용으로 덮어씀 (mpv가 항상 절반만 표시)
-    [switch]$ApplyMpvConfig
+    [switch]$ApplyMpvConfig,
+
+    # 지정하면 wallsync 용 방화벽 규칙(UDP 8765 수신 허용)을 추가함. 기준(왼쪽) PC에서만 필요
+    [switch]$OpenFirewall
 )
 
 Write-Host "========================================" -ForegroundColor Cyan
@@ -30,19 +33,33 @@ if (-not $wingetPath) {
     exit 1
 }
 
-Write-Host "[1/4] mpv 설치 중..." -ForegroundColor Green
+Write-Host "[1/5] mpv 설치 중..." -ForegroundColor Green
 winget install -e --id shinchiro.mpv --accept-package-agreements --accept-source-agreements
 
 Write-Host ""
-Write-Host "[2/4] SyncPlay 설치 중..." -ForegroundColor Green
+Write-Host "[2/5] SyncPlay 설치 중..." -ForegroundColor Green
 winget install -e --id Syncplay.Syncplay --accept-package-agreements --accept-source-agreements
 
 Write-Host ""
-Write-Host "[3/4] FFmpeg 설치 중 (영상 분할용)..." -ForegroundColor Green
+Write-Host "[3/5] FFmpeg 설치 중 (영상 분할용)..." -ForegroundColor Green
 winget install -e --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements
 
 Write-Host ""
-Write-Host "[4/4] mpv 설정 파일 복사 중..." -ForegroundColor Green
+Write-Host "[4/5] Python 설치 중 (wallsync 동기화용)..." -ForegroundColor Green
+winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
+
+if ($OpenFirewall) {
+    $ruleName = "dual-pc-video-wall wallsync (UDP 8765)"
+    if (-not (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue)) {
+        New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol UDP -LocalPort 8765 -Action Allow -Profile Private,Domain | Out-Null
+        Write-Host "방화벽 규칙 추가: $ruleName (개인/도메인 네트워크만)" -ForegroundColor Yellow
+    } else {
+        Write-Host "방화벽 규칙이 이미 있습니다: $ruleName" -ForegroundColor Yellow
+    }
+}
+
+Write-Host ""
+Write-Host "[5/5] mpv 설정 파일..." -ForegroundColor Green
 
 # mpv 설정 디렉토리 생성
 $mpvConfigDir = "$env:APPDATA\mpv"
@@ -82,6 +99,6 @@ Write-Host ""
 Write-Host "다음 단계:" -ForegroundColor Yellow
 Write-Host "1. 새 창(터미널)을 열기 - 설치된 프로그램 경로가 새 창부터 적용됩니다"
 Write-Host "2. 양쪽 PC의 같은 경로에 영상 파일 복사"
-Write-Host "3. scripts\start-wall.bat $Position ""영상경로"" 실행"
+Write-Host "3. scripts\start-wall-lan.bat $Position ""영상경로"" fill 실행 (오른쪽 PC는 끝에 왼쪽 PC의 IP 주소)"
 Write-Host ""
 Write-Host "이 PC 위치: $Position" -ForegroundColor Cyan

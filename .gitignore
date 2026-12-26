@@ -12,3 +12,7 @@ desktop.ini
 # 편집기
 .vscode/
 *.swp
+
+# Python
+__pycache__/
+*.pyc

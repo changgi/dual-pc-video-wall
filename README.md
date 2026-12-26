@@ -9,12 +9,21 @@
 └─────────────┴─────────────┘
 ```
 
-두 PC는 서로 다른 컴퓨터라서 케이블로 화면을 잇는 방식이 아닙니다. 각 PC가 같은 영상 파일을 열어 자기 쪽 절반만 보여 주고, [Syncplay](https://syncplay.pl)가 두 PC의 재생 위치를 네트워크로 맞춥니다. 합창단의 두 파트가 같은 악보를 보고 지휘자(Syncplay)의 박자에 맞추는 것과 같습니다.
+두 PC는 서로 다른 컴퓨터라서 케이블로 화면을 잇는 방식이 아닙니다. 각 PC가 같은 영상 파일을 열어 자기 쪽 절반만 보여 주고, 동기화 도구가 두 PC의 재생 위치를 네트워크로 맞춥니다. 합창단의 두 파트가 같은 악보를 보고 지휘자의 박자에 맞추는 것과 같습니다.
+
+동기화 방식은 두 가지를 넣었습니다.
+
+| 방식 | 실행 파일 | 맞는 정도(측정값) | 쓰는 곳 |
+|------|-----------|-------------------|---------|
+| **wallsync** (권장) | `start-wall-lan.bat` | 대체로 한 프레임(33ms) 이내 | 두 PC가 같은 공유기·같은 네트워크에 있을 때 |
+| Syncplay | `start-wall.bat` | 20~110ms 어긋난 채 유지 | 두 PC가 서로 직접 연결되지 않을 때(인터넷 경유) |
+
+Syncplay는 여러 사람이 떨어져서 같이 영화를 보는 용도라, 1.3초 넘게 벌어지기 전에는 차이를 고치지 않습니다. 한 화면처럼 이어 붙이는 비디오 월에서는 그 정도 차이도 이음매에서 움직임이 어긋나 보입니다. 그래서 이 저장소에 프레임 단위로 맞추는 `wallsync`를 따로 만들었습니다. 측정 방법과 한계는 아래 "검증 상태"에 있습니다.
 
 ## 요구사항
 
 - Windows 10/11 일체형 PC 2대 (화면 해상도가 같을 것, 예: 둘 다 1920×1080)
-- 두 PC가 인터넷 또는 같은 네트워크에 연결 (유선 LAN 권장)
+- 두 PC가 같은 네트워크에 연결 (유선 LAN 권장). Syncplay 방식은 인터넷만 되면 됨
 - 같은 영상 파일을 양쪽 PC의 같은 경로에 복사
 
 ## 빠른 시작
@@ -28,10 +37,11 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\install.ps1 -Position left     # 오른쪽 PC는 right
 ```
 
-mpv(재생기), Syncplay(동기화), FFmpeg(영상 분할용)가 설치됩니다. 직접 설치하려면:
+mpv(재생기), Python(wallsync 실행용), Syncplay, FFmpeg(영상 분할용)가 설치됩니다. 왼쪽(기준) PC는 `-OpenFirewall`을 붙이면 wallsync가 쓰는 UDP 8765 포트 수신 규칙도 추가합니다(개인·도메인 네트워크만). 직접 설치하려면:
 
 ```powershell
 winget install -e --id shinchiro.mpv
+winget install -e --id Python.Python.3.12
 winget install -e --id Syncplay.Syncplay
 winget install -e --id Gyan.FFmpeg
 ```
@@ -42,30 +52,38 @@ winget install -e --id Gyan.FFmpeg
 
 양쪽 PC의 같은 위치에 같은 파일을 둡니다. 예: `C:\Videos\myvideo.mp4`
 
-### 3. 실행
+### 3. 실행 (wallsync, 권장)
 
-왼쪽 PC:
+왼쪽 PC를 먼저 실행합니다. 화면에 이 PC의 IP 주소가 표시되고, 오른쪽 PC가 연결될 때까지 멈춘 채 기다립니다.
 
 ```bat
-scripts\start-wall.bat left "C:\Videos\myvideo.mp4" fill wall01
+scripts\start-wall-lan.bat left "C:\Videos\myvideo.mp4" fill
 ```
 
-오른쪽 PC:
+오른쪽 PC는 끝에 왼쪽 PC의 IP 주소를 붙입니다. 연결되면 양쪽이 같이 재생을 시작합니다.
 
 ```bat
+scripts\start-wall-lan.bat right "C:\Videos\myvideo.mp4" fill 192.168.0.10
+```
+
+- 왼쪽 PC가 기준입니다. 왼쪽에서 일시정지(스페이스바)하거나 화살표 키로 건너뛰면 오른쪽이 따라옵니다. 오른쪽 PC에서 조작한 것은 곧 왼쪽 상태로 되돌아갑니다.
+- 소리는 왼쪽 PC에서만 납니다.
+- 처음 실행할 때 왼쪽 PC에 Windows 방화벽 창이 뜨면 "허용"을 눌러야 오른쪽 PC가 연결됩니다.
+- 오른쪽 PC는 맞추는 동안 재생 속도를 잠깐씩(보통 0.5초 이내) 2~25% 올리거나 내립니다.
+- 검은 창에 5초마다 `차이 +3 ms` 같은 상태가 나옵니다.
+
+### 3-1. 실행 (Syncplay, 인터넷 경유)
+
+두 PC가 서로 직접 연결되지 않는 환경에서만 쓰세요.
+
+```bat
+scripts\start-wall.bat left  "C:\Videos\myvideo.mp4" fill wall01
 scripts\start-wall.bat right "C:\Videos\myvideo.mp4" fill wall01
 ```
 
-인수는 `위치 영상경로 [모드] [방이름] [서버주소]` 순서입니다.
+인수는 `위치 영상경로 [모드] [방이름] [서버주소]` 순서입니다. 방이름은 두 PC가 같아야 하고 남과 겹치지 않게 고유하게 정합니다(기본 `videowall`). 서버 기본값은 공용 서버 `syncplay.pl:8995`입니다.
 
-| 인수 | 값 | 기본값 |
-|------|-----|--------|
-| 위치 | `left` / `right` | (필수) |
-| 모드 | `half` / `fill` (아래 설명) | `half` |
-| 방이름 | 두 PC가 같은 값. 남과 겹치지 않게 고유하게 | `videowall` |
-| 서버주소 | Syncplay 서버 | `syncplay.pl:8995` (공용) |
-
-한쪽에서 스페이스바로 재생/일시정지하면 다른 쪽도 따라옵니다. 오른쪽 PC는 소리가 자동으로 꺼집니다(양쪽에서 동시에 나면 울리기 때문).
+두 PC가 접속한 뒤 한쪽에서 스페이스바를 누르면 같이 재생됩니다. 이를 위해 스크립트가 영상 폴더에 `syncplay.ini`를 만듭니다(Syncplay 기본 설정으로는 "모두 준비됨" 표시 전에 재생을 되돌리기 때문). 오른쪽 PC는 소리가 꺼집니다.
 
 ## 모드 고르기: half 와 fill
 
@@ -103,14 +121,14 @@ scripts\start-wall.bat right "C:\Videos\myvideo.mp4" fill wall01
 
 ```bat
 set BEZEL=0.04
-scripts\start-wall.bat left "C:\Videos\myvideo.mp4" fill wall01
+scripts\start-wall-lan.bat left "C:\Videos\myvideo.mp4" fill
 ```
 
 값은 `두 화면의 그림 사이 간격 ÷ 화면 한 대의 그림 가로 폭`입니다. 예: 그림 폭이 50cm이고 두 그림 사이(양쪽 테두리 합)가 2cm면 `2 ÷ 50 = 0.04`. 양쪽 PC에 **같은 값**을 넣어야 합니다. 테두리에 가려지는 만큼 그림이 덜 보이게 됩니다.
 
 ## 반복 재생
 
-전시처럼 계속 돌릴 때는 실행 전에 `set LOOP=1`을 넣습니다. 영상이 끝나고 처음으로 돌아가는 순간 두 PC가 잠깐 어긋났다가 Syncplay가 다시 맞출 수 있습니다.
+전시처럼 계속 돌릴 때는 양쪽 PC에서 실행 전에 `set LOOP=1`을 넣습니다. wallsync는 끝에서 처음으로 넘어가는 순간 잠깐(측정값 최대 0.3초) 어긋났다가 다시 맞춥니다.
 
 ## 프로젝트 구조
 
@@ -118,9 +136,15 @@ scripts\start-wall.bat left "C:\Videos\myvideo.mp4" fill wall01
 dual-pc-video-wall/
 ├── README.md
 ├── LICENSE
+├── wallsync/
+│   └── wallsync.py      # 같은 네트워크용 동기화 도구 (파이썬 표준 라이브러리만 사용)
+├── tests/
+│   ├── measure_sync.py  # 동기화 정확도 측정
+│   └── logpos.lua       # 측정용 mpv 스크립트
 ├── scripts/
 │   ├── install.ps1      # 프로그램 설치
-│   ├── start-wall.bat   # Syncplay + mpv 동기화 재생 (평소에 쓰는 것)
+│   ├── start-wall-lan.bat  # wallsync 로 동기화 재생 (평소에 쓰는 것)
+│   ├── start-wall.bat   # Syncplay 로 동기화 재생 (인터넷 경유)
 │   ├── play-left.bat    # 왼쪽 단독 재생 (화면 맞춤 확인용, 동기화 없음)
 │   ├── play-right.bat   # 오른쪽 단독 재생
 │   ├── split-video.ps1  # 영상을 미리 좌/우 파일로 분할
@@ -130,7 +154,7 @@ dual-pc-video-wall/
     └── mpv-right.conf   # (선택) 오른쪽용
 ```
 
-`config/`의 파일은 `start-wall.bat`을 쓰면 필요 없습니다. mpv를 어떻게 열어도 항상 절반만 보이게 고정하고 싶을 때만 `install.ps1 -Position left -ApplyMpvConfig`로 적용하세요(기존 설정은 `mpv.conf.bak`으로 백업).
+`config/`의 파일은 `start-wall-lan.bat`이나 `start-wall.bat`을 쓰면 필요 없습니다. mpv를 어떻게 열어도 항상 절반만 보이게 고정하고 싶을 때만 `install.ps1 -Position left -ApplyMpvConfig`로 적용하세요(기존 설정은 `mpv.conf.bak`으로 백업).
 
 ## 화면 맞춤 확인
 
@@ -155,7 +179,12 @@ PC 성능이 낮아 실시간 자르기가 버겁다면 파일을 미리 나눠 
 .\scripts\split-video.ps1 -InputFile "C:\Videos\myvideo.mp4" -Layout horizontal -Fill
 ```
 
-`myvideo_left.mp4`, `myvideo_right.mp4`가 생깁니다(오른쪽 파일은 소리 없음). `-Fill`을 빼면 half 방식으로 나눕니다. 이 경우 두 PC가 서로 다른 파일을 열게 되므로 Syncplay가 "파일이 다르다"고 알릴 수 있지만 재생 위치 동기화는 그대로 됩니다. 분할 파일은 mpv로 그냥 전체화면 재생하면 되고, Syncplay 창에서 직접 파일을 여세요(`start-wall.bat`은 자르기 필터를 또 적용하므로 분할 파일에는 쓰지 않습니다).
+`myvideo_left.mp4`, `myvideo_right.mp4`가 생깁니다(오른쪽 파일은 소리 없음). `-Fill`을 빼면 half 방식으로 나눕니다. 분할 파일은 자르기 필터 없이 재생해야 하므로 `start-wall-lan.bat` 대신 wallsync를 직접 실행합니다.
+
+```bat
+py -3 wallsync\wallsync.py leader   --video "C:\Videos\myvideo_left.mp4"
+py -3 wallsync\wallsync.py follower --video "C:\Videos\myvideo_right.mp4" --leader 192.168.0.10 --mute
+```
 
 `-Layout vertical`(상하 2대), `-Layout 2x2`(4대)도 지원합니다.
 
@@ -174,7 +203,9 @@ PC 성능이 낮아 실시간 자르기가 버겁다면 파일을 미리 나눠 
 | 증상 | 확인할 것 |
 |------|-----------|
 | 화면 좌우에 검은 띠 | 16:9 영상을 `half`로 재생 중. `fill`로 바꾸기 |
-| 두 화면이 살짝 어긋남 | 유선 LAN 사용. 공용 서버 대신 같은 네트워크 안에 Syncplay 서버를 두면 지연이 줄어듦 |
+| 두 화면이 살짝 어긋남 | Syncplay 방식이면 `start-wall-lan.bat`으로 바꾸기. 유선 LAN 사용 |
+| 오른쪽 PC에 `기준 PC 응답이 없습니다` | 왼쪽 PC의 IP 주소 확인, 왼쪽 PC 방화벽에서 UDP 8765 허용(`install.ps1 -OpenFirewall`), 두 PC가 같은 네트워크인지 확인 |
+| `파이썬을 찾지 못했습니다` | `install.ps1` 실행 후 새 창에서 다시 시도 |
 | 가운데 이음매에서 그림이 꺾여 보임 | 베젤 보정 값(`set BEZEL=...`)을 양쪽 PC에 같은 값으로 설정 |
 | `mpv.exe 를 찾지 못했습니다` | 실행 전에 `set "MPV=C:\설치경로\mpv.exe"`로 위치 지정 |
 | `Syncplay.exe 를 찾지 못했습니다` | 실행 전에 `set "SYNCPLAY=C:\설치경로\Syncplay.exe"`로 위치 지정 |
@@ -183,19 +214,47 @@ PC 성능이 낮아 실시간 자르기가 버겁다면 파일을 미리 나눠 
 
 ## 검증 상태
 
-Windows 11 (PowerShell 5.1, 사용자 폴더 이름에 공백이 있는 PC)에서 확인한 것:
+### 동기화 정확도 측정
 
-- `.ps1` 3종 문법 검사 통과, 한글 메시지 정상 출력
-- `make-test-video.ps1`로 1920×1080 시험 영상 생성
-- `split-video.ps1 -Fill`로 좌/우 960×540 파일 생성 (경로에 공백 포함)
-- `.bat` 3종의 사용법 안내, 잘못된 위치·없는 영상·프로그램 미설치 오류 처리, 베젤 보정 필터 문자열 생성
-- winget 패키지 ID 3종(`shinchiro.mpv`, `Syncplay.Syncplay`, `Gyan.FFmpeg`)이 실제로 조회됨
+Linux 한 대에서 mpv 두 개를 화면 출력 없이 실행하고, 0.25초마다 두 쪽의 재생 위치 차이를 쟀습니다(30fps 영상, 640×360). `python3 tests/measure_sync.py`로 다시 잴 수 있습니다.
 
-아직 확인하지 못한 것:
+| 상황 | wallsync 중앙값 | wallsync 90% | 최대 |
+|------|-----------------|--------------|------|
+| 평소 재생 | 2~7 ms | 4~35 ms | 38 ms |
+| 기준 PC가 건너뛴 직후 3초 | 72 ms | 73 ms | 105 ms |
+| 늦게 합류한 직후 3초 | 4 ms | 77 ms | 94 ms |
+| 반복 재생에서 처음으로 넘어가는 순간 | 4 ms | 32 ms | 318 ms |
+| 일시정지 후 재개 직후 3초 | 3 ms | 36 ms | 37 ms |
 
-- `install.ps1`의 실제 설치 (관리자 권한 설치는 실행해 보지 않음)
-- mpv·Syncplay가 설치된 상태에서의 실제 재생과 두 PC 간 동기화
-- 실제 화면에서 베젤 보정 이음매가 자연스러운지
+같은 조건에서 Syncplay 1.7.6은 재생 시작 뒤 77~112 ms, 건너뛴 뒤 9~54 ms 어긋난 채로 유지됐습니다.
+
+이 측정의 한계:
+
+- 위치가 프레임 단위(33 ms)로 기록되므로, 표의 30 ms대 값은 "한 프레임 차이로 찍힌 순간"이고 그보다 작은 차이는 구분하지 못합니다.
+- 같은 컴퓨터 안에서 잰 값입니다. 실제 두 PC 사이의 네트워크 지연 변동, 모니터마다 다른 표시 지연은 반영되지 않았습니다.
+- 화면 출력 없이 잰 값이라 실제 화면에서 이음매가 어떻게 보이는지는 확인하지 못했습니다.
+
+### Linux 에서 확인한 것
+
+- mpv 0.37 + Syncplay 1.7.6 으로 `start-wall.bat`과 같은 형태의 명령을 실행해, 자르기 필터·음소거 옵션이 mpv까지 전달되고(640×360 → 320×180) 건너뛰기가 상대 PC로 전달되는 것
+- Syncplay 기본 설정에서는 한쪽의 재생 시작이 되돌려지고, 영상 폴더의 `syncplay.ini`(`readyatstart`, `unpauseaction = Always`)가 있으면 한 번에 같이 재생되는 것
+- wallsync의 건너뛰기·늦은 합류·반복·일시정지 따라가기
+
+### Windows 11 에서 확인한 것 (PowerShell 5.1, 사용자 폴더 이름에 공백이 있는 PC)
+
+- `.ps1` 문법 검사 통과, 한글 메시지 정상 출력
+- `make-test-video.ps1`로 1920×1080 시험 영상 생성, `split-video.ps1 -Fill`로 좌/우 960×540 파일 생성
+- `.bat`의 사용법 안내, 잘못된 위치·없는 영상·프로그램 미설치 오류 처리, 베젤 보정 필터 문자열 생성
+- winget 패키지 ID 4종(`shinchiro.mpv`, `Python.Python.3.12`, `Syncplay.Syncplay`, `Gyan.FFmpeg`)이 실제로 조회됨
+- `start-wall-lan.bat`이 파이썬을 찾아 wallsync 를 실행하고, mpv 가 바로 꺼지면 오류로 끝나는 것
+- `start-wall.bat`이 영상 폴더에 `syncplay.ini`를 만들고, 이미 있으면 그대로 두는 것
+- wallsync 의 이름 있는 파이프 통신: mpv 대신 같은 방식으로 응답하는 가짜 서버를 띄워 요청 200회를 주고받음 (Python 3.14)
+
+### 아직 확인하지 못한 것
+
+- Windows 에서 실제 mpv 를 띄운 wallsync 재생 (통신 방식만 가짜 서버로 확인)
+- `install.ps1`의 실제 설치와 방화벽 규칙 추가
+- 실제 일체형 PC 두 대에서의 재생, 실제 화면에서의 이음매와 베젤 보정
 
 ## 라이선스
 
