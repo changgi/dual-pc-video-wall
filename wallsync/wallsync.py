@@ -288,7 +288,7 @@ def run_follower(args, mpv, proc, duration):
         if rest > 0:
             time.sleep(rest)
         t_send = time.monotonic()
-        next_ping = t_send + (PING_INTERVAL if locked else FAST_INTERVAL) * random.uniform(0.6, 1.4)
+        next_ping = t_send + (PING_INTERVAL if locked else FAST_INTERVAL) * random.uniform(0.6, 1.4)  # nextsast:ignore KR-GOV-KISA-2-09-RAND-001, KR-GOV-KISA-2-03-RAND-WEAK — 핑 간격 지터(프레임 박자와 겹치지 않게 흔드는 값), 토큰·인증·비밀 아님
         ping = {"t": "ping", "c": t_send, "ready": True}
         try:
             sock.sendto(json.dumps(ping).encode("utf-8"), leader)
