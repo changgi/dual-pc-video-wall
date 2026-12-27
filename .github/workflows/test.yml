@@ -24,6 +24,12 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 회귀 시험 (mpv 없이 · 격자 계산·상수·배치 검사)
+        run: python3 tests/test_wallsync.py
+      - name: 게이트 자기시험 (결함 주입 — 실제로 멈추는가)
+        run: python3 scripts/gate_selftest.py
+      - name: 문서–코드 수치 동기화
+        run: python3 scripts/verify_doc_sync.py --gate
       - name: Install mpv and ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mpv ffmpeg
       - name: Sync accuracy (basic)
@@ -38,6 +44,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - name: 회귀 시험 (mpv 없이 · 격자 계산·상수·배치 검사)
+        run: python tests/test_wallsync.py
       - name: Install mpv and ffmpeg
         shell: pwsh
         run: |
