@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "updated": "2026-12-28",
+  "note": "문서에 적힌 수치의 '지금 값'과 '지난 값'. 지난 값이 현재 주장으로 남아 있으면 scripts/verify_doc_sync.py 가 잡는다. 값은 README 와 저장소 실물에서 다시 잰 것만 적는다(2026-12-28).",
+  "scan": [
+    "README.md"
+  ],
+  "history_window_lines": 6,
+  "history_markers": [
+    "\\b20\\d{2}-\\d{2}-\\d{2}\\b",
+    "\\b20\\d{2}\\.\\s?\\d{2}\\.\\s?\\d{2}\\b",
+    "\\b20\\d{2}년\\s?\\d{1,2}월",
+    "\\b[0-9a-f]{7,40}\\b"
+  ],
+  "keep_marker": "doc-sync:keep",
+  "exempt_files": {},
+  "history_files": {},
+  "facts": [
+    {
+      "id": "default-port",
+      "project": "dual-pc-video-wall",
+      "label": "wallsync UDP 기본 포트 (wallsync.py DEFAULT_PORT)",
+      "value": "8765",
+      "as_of": "2026-12-28",
+      "source": "README 「UDP 8765 포트」 ↔ wallsync/wallsync.py DEFAULT_PORT = 8765 (start-wall-lan.bat·install.ps1 과 같은 값인지는 tests/test_wallsync.py 가 대조)",
+      "stale": [
+        "UDP 8755",
+        "UDP 8760",
+        "PORT=8755"
+      ],
+      "severity": "fail",
+      "why": "기본 포트를 바꾸면서 README 의 포트 표기를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import re,pathlib;print(re.search(r'DEFAULT_PORT\\s*=\\s*(\\d+)', pathlib.Path('wallsync/wallsync.py').read_text(encoding='utf-8')).group(1))\""
+      }
+    },
+    {
+      "id": "report-interval",
+      "project": "dual-pc-video-wall",
+      "label": "상태 출력 간격(초) — --report 기본값",
+      "value": "5",
+      "as_of": "2026-12-28",
+      "source": "README 「검은 창에 5초마다 차이 +3 ms 같은 상태가 나옵니다」 ↔ wallsync/wallsync.py --report default=5.0",
+      "stale": [
+        "3초마다",
+        "4초마다",
+        "10초마다"
+      ],
+      "severity": "fail",
+      "why": "출력 간격 기본값을 바꾸면서 README 문구를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import re,pathlib;print(int(float(re.search(r'--report[^\\n]*default=([0-9.]+)', pathlib.Path('wallsync/wallsync.py').read_text(encoding='utf-8')).group(1))))\""
+      }
+    },
+    {
+      "id": "max-speed-delta",
+      "project": "dual-pc-video-wall",
+      "label": "재생 속도 조절 한계(%) — MAX_SPEED_DELTA",
+      "value": "25",
+      "as_of": "2026-12-28",
+      "source": "README 「2~25% 올리거나 내립니다」 ↔ wallsync/wallsync.py MAX_SPEED_DELTA = 0.25",
+      "stale": [
+        "2~20%",
+        "2~30%",
+        "±15%"
+      ],
+      "severity": "fail",
+      "why": "속도 한계를 바꾸면서 README 문구를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import re,pathlib;print(int(round(float(re.search(r'MAX_SPEED_DELTA\\s*=\\s*([0-9.]+)', pathlib.Path('wallsync/wallsync.py').read_text(encoding='utf-8')).group(1))*100)))\""
+      }
+    },
+    {
+      "id": "correct-time",
+      "project": "dual-pc-video-wall",
+      "label": "한 번의 속도 조절 시간(초) — CORRECT_TIME",
+      "value": "0.5",
+      "as_of": "2026-12-28",
+      "source": "README 「보통 0.5초 이내」 ↔ wallsync/wallsync.py CORRECT_TIME = 0.5",
+      "stale": [
+        "0.3초 이내",
+        "0.4초 이내",
+        "0.8초 이내"
+      ],
+      "severity": "fail",
+      "why": "속도 조절 시간을 바꾸면서 README 문구를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import re,pathlib;print(re.search(r'CORRECT_TIME\\s*=\\s*([0-9.]+)', pathlib.Path('wallsync/wallsync.py').read_text(encoding='utf-8')).group(1))\"",
+        "pattern": "([0-9.]+)"
+      }
+    },
+    {
+      "id": "syncplay-port",
+      "project": "dual-pc-video-wall",
+      "label": "Syncplay 공용 서버 기본 포트 (start-wall.bat HOST)",
+      "value": "8995",
+      "as_of": "2026-12-28",
+      "source": "README 「서버 기본값은 공용 서버 syncplay.pl:8995」 ↔ scripts/start-wall.bat HOST=syncplay.pl:8995",
+      "stale": [
+        "syncplay.pl:8994",
+        "syncplay.pl:8996",
+        "syncplay.pl:8999"
+      ],
+      "severity": "fail",
+      "why": "기본 서버 주소를 바꾸면서 README 문구를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import re,pathlib;print(re.search(r'HOST=syncplay\\.pl:(\\d+)', pathlib.Path('scripts/start-wall.bat').read_text(encoding='utf-8')).group(1))\""
+      }
+    },
+    {
+      "id": "unit-tests",
+      "project": "dual-pc-video-wall",
+      "label": "mpv 없이 도는 회귀 시험 수 (tests/test_wallsync.py)",
+      "value": "32",
+      "as_of": "2026-12-28",
+      "source": "README 게이트 절 「회귀 시험 32개」 ↔ tests/test_wallsync.py 의 def test_ 메서드 수 = python3 tests/test_wallsync.py → 32 tests OK",
+      "stale": [
+        "회귀 시험 30개",
+        "회귀 시험 31개",
+        "회귀 시험 33개"
+      ],
+      "severity": "fail",
+      "why": "시험을 더하거나 지우면서 README 수를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "regex_count",
+        "path": "tests/test_wallsync.py",
+        "pattern": "\\n    def test_"
+      }
+    },
+    {
+      "id": "gate-cases",
+      "project": "dual-pc-video-wall",
+      "label": "게이트 자기시험 케이스 수 (scripts/gate_selftest.json)",
+      "value": "7",
+      "as_of": "2026-12-28",
+      "source": "README 게이트 절 「7케이스」 ↔ scripts/gate_selftest.json cases 배열 길이 = 7",
+      "stale": [
+        "6케이스",
+        "8케이스",
+        "5케이스"
+      ],
+      "severity": "fail",
+      "why": "자기시험 케이스를 더하거나 빼면서 README 수를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "json_len",
+        "path": "scripts/gate_selftest.json",
+        "field": "cases"
+      }
+    }
+  ]
+}

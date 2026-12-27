@@ -171,6 +171,7 @@ dual-pc-video-wall/
 │   └── wallsync.py      # 같은 네트워크용 동기화 도구 (파이썬 표준 라이브러리만 사용)
 ├── tests/
 │   ├── measure_sync.py  # 동기화 정확도 측정 (--network, --grid, --check)
+│   ├── test_wallsync.py # mpv 없이 도는 회귀 시험 (격자 계산·상수·배치 파일 검사)
 │   └── logpos.lua       # 측정용 mpv 스크립트
 ├── scripts/
 │   ├── install.ps1      # 프로그램 설치
@@ -179,7 +180,9 @@ dual-pc-video-wall/
 │   ├── play-left.bat    # 왼쪽 단독 재생 (화면 맞춤 확인용, 동기화 없음)
 │   ├── play-right.bat   # 오른쪽 단독 재생
 │   ├── split-video.ps1  # 영상을 미리 좌/우 파일로 분할
-│   └── make-test-video.ps1  # 화면 맞춤용 격자 시험 영상 생성
+│   ├── make-test-video.ps1  # 화면 맞춤용 격자 시험 영상 생성
+│   ├── gate_selftest.py # 게이트 자기시험 — 결함을 넣어 실제로 멈추는지
+│   └── verify_doc_sync.py   # 문서–코드 수치 동기화 게이트
 └── config/
     ├── mpv-left.conf    # (선택) mpv 기본 설정을 왼쪽용으로 고정
     └── mpv-right.conf   # (선택) 오른쪽용
@@ -309,6 +312,8 @@ Linux 한 대에서 mpv 여러 개를 화면 출력 없이 실행하고, 0.25초
 | `install.ps1` 실제 설치(winget)와 방화벽 규칙 추가 | - | ○ |
 | 설치 직후 `start-wall-lan.bat`이 mpv 를 스스로 찾아 좌·우 실행 | - | ○ |
 | `start-wall.bat`(Syncplay, 서버를 같은 컴퓨터에 띄움) 좌·우 실행 | - | ○ |
+| 회귀 시험 32개 (mpv 없이 도는 격자 계산·상수·배치 파일 검사) | ○ | ○ |
+| 게이트 자기시험(7케이스) · 문서–코드 수치 동기화 | ○ | - |
 
 합격 기준은 안정 구간에서 차이의 중앙값 40 ms, 90% 값 80 ms 이내입니다. 첫 실행(Windows Server, mpv 실물)에서 평소 재생 중앙값 0~7 ms, 격자 13~16 ms 가 나왔습니다.
 
@@ -321,6 +326,17 @@ Linux 한 대에서 mpv 여러 개를 화면 출력 없이 실행하고, 0.25초
 - 실제 일체형 PC 두 대와 실제 모니터에서의 재생. 자동 검사는 한 컴퓨터 안에서 화면 출력 없이 돌리므로, 화면에서 이음매가 어떻게 보이는지와 모니터마다 다른 표시 지연, 베젤 보정의 실제 모습은 확인하지 못했습니다.
 - 서로 다른 두 PC 사이에서의 기준 PC 자동 찾기. 같은 컴퓨터 안에서는 Linux·Windows 모두 동작했지만, 네트워크 장치가 여러 개인 PC에서는 못 찾을 수 있어 IP 직접 입력을 남겨 두었습니다.
 - Syncplay 방식에서 공용 서버(`syncplay.pl`)를 거친 실행. 자동 검사는 같은 컴퓨터에 서버를 띄워 확인합니다.
+
+## 🚦 게이트 (자기시험 · 문서 수치)
+
+```bash
+python3 tests/test_wallsync.py               # 회귀 시험 32개 — mpv 없이 도는 격자 계산·상수·배치 파일 검사
+python3 scripts/gate_selftest.py             # 게이트 자기시험 — 결함을 넣어 실제로 멈추는지(7케이스)
+python3 scripts/verify_doc_sync.py --gate    # 문서–코드 수치 동기화 — 지난 값이 현재 주장으로 남으면 실패
+```
+
+`scripts/gate_selftest.json` 이 `tests/test_wallsync.py` 회귀 시험 32개를 결함 주입 대상으로 삼는다(격자 자르기 계산 · 반복 재생 경계 · 건너뛰기 문턱 · 오른쪽 음소거 · 방화벽 포트 · winget mpv 경로).
+문서 수치는 `scripts/doc_sync_facts.json`(기본 포트 8765 · 상태 출력 5초마다 · 속도 조절 2~25% · 보정 0.5초 이내 · Syncplay 서버 8995 · 회귀 시험 32개 · 게이트 7케이스)을 저장소 실물과 대조한다.
 
 ## 라이선스
 
