@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: read   # gitleaks-action 이 PR 커밋 목록을 읽는다
+
 env:
   PYTHONUTF8: "1"
 
@@ -14,6 +18,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0          # gitleaks 가 커밋 이력을 본다
+      - name: 시크릿 스캔 (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Install mpv and ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mpv ffmpeg
       - name: Sync accuracy (basic)
