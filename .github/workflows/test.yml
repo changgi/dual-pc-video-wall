@@ -105,11 +105,11 @@ jobs:
         if: always()
         shell: powershell
         run: |
-          $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Microsoft\WinGet")
-          foreach ($name in 'mpv.exe','Syncplay.exe','syncplayConsole.exe','syncplayServer.exe','ffmpeg.exe') {
-            $hit = @(Get-ChildItem $roots -Recurse -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object FullName)
-            "::notice title=installed::$name -> " + ($(if ($hit) { $hit -join ' | ' } else { 'NOT FOUND' }))
-          }
+          $known = @(
+            "$env:ProgramFiles\MPV Player\mpv.exe", "$env:ProgramFiles\mpv\mpv.exe", "$env:LOCALAPPDATA\Programs\mpv\mpv.exe",
+            "${env:ProgramFiles(x86)}\Syncplay\Syncplay.exe", "${env:ProgramFiles(x86)}\Syncplay\SyncplayConsole.exe",
+            "${env:ProgramFiles(x86)}\Syncplay\syncplayServer.exe", "$env:LOCALAPPDATA\Microsoft\WinGet\Links\ffmpeg.exe")
+          foreach ($k in $known) { "::notice title=installed::$k -> " + $(if (Test-Path $k) { 'yes' } else { 'no' }) }
           $onpath = @('mpv.exe','ffmpeg.exe','py.exe','python.exe' | ForEach-Object { $c = Get-Command $_ -ErrorAction SilentlyContinue; "$_=" + $(if ($c) { $c.Source } else { 'no' }) })
           "::notice title=on PATH (this shell)::" + ($onpath -join ' ; ')
           $rule = Get-NetFirewallRule -DisplayName "dual-pc-video-wall wallsync (UDP 8765)" -ErrorAction SilentlyContinue
@@ -119,7 +119,7 @@ jobs:
         shell: powershell
         run: |
           $ff = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
-          if (-not $ff) { $ff = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet" -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+          if (-not $ff) { $ff = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\ffmpeg.exe" }
           $video = "$env:RUNNER_TEMP\wall test.mp4"
           & $ff -v error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=40" -pix_fmt yuv420p $video
           $env:MPV_ARGS = "--vo=null --ao=null"
@@ -142,7 +142,7 @@ jobs:
         shell: powershell
         run: |
           $video = "$env:RUNNER_TEMP\wall test.mp4"
-          $server = Get-ChildItem $env:ProgramFiles, ${env:ProgramFiles(x86)} -Recurse -Filter syncplayServer.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          $server = Get-Item "${env:ProgramFiles(x86)}\Syncplay\syncplayServer.exe" -ErrorAction SilentlyContinue
           if (-not $server) { "::error title=syncplay bat::syncplayServer.exe not found, cannot run a local server"; exit 1 }
           Start-Process $server.FullName -ArgumentList "--port", "8999" -WindowStyle Hidden
           Start-Sleep 3

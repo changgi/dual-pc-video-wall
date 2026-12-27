@@ -36,6 +36,9 @@ if not exist "%VIDEO%" goto novideo
 
 REM Syncplay 찾기: 환경변수 SYNCPLAY 로 직접 지정 가능
 if defined SYNCPLAY if not exist "%SYNCPLAY%" set "SYNCPLAY="
+REM 창 없이(--no-gui) 쓸 때는 콘솔용 실행 파일을 우선 사용
+if not defined SYNCPLAY if exist "%ProgramFiles(x86)%\Syncplay\SyncplayConsole.exe" set "SYNCPLAY=%ProgramFiles(x86)%\Syncplay\SyncplayConsole.exe"
+if not defined SYNCPLAY if exist "%ProgramFiles%\Syncplay\SyncplayConsole.exe" set "SYNCPLAY=%ProgramFiles%\Syncplay\SyncplayConsole.exe"
 if not defined SYNCPLAY if exist "%ProgramFiles%\Syncplay\Syncplay.exe" set "SYNCPLAY=%ProgramFiles%\Syncplay\Syncplay.exe"
 if not defined SYNCPLAY if exist "%ProgramFiles(x86)%\Syncplay\Syncplay.exe" set "SYNCPLAY=%ProgramFiles(x86)%\Syncplay\Syncplay.exe"
 if not defined SYNCPLAY if exist "%LOCALAPPDATA%\Programs\Syncplay\Syncplay.exe" set "SYNCPLAY=%LOCALAPPDATA%\Programs\Syncplay\Syncplay.exe"
@@ -44,6 +47,8 @@ if not defined SYNCPLAY goto nosyncplay
 REM mpv 찾기: 환경변수 MPV 로 직접 지정 가능 (예: set "MPV=D:\tools\mpv\mpv.exe")
 if defined MPV if not exist "%MPV%" set "MPV="
 if not defined MPV for /f "delims=" %%i in ('where mpv.exe 2^>nul') do if not defined MPV set "MPV=%%i"
+if not defined MPV if exist "%ProgramFiles%\MPV Player\mpv.exe" set "MPV=%ProgramFiles%\MPV Player\mpv.exe"
+if not defined MPV if exist "%ProgramFiles(x86)%\MPV Player\mpv.exe" set "MPV=%ProgramFiles(x86)%\MPV Player\mpv.exe"
 if not defined MPV if exist "%ProgramFiles%\mpv\mpv.exe" set "MPV=%ProgramFiles%\mpv\mpv.exe"
 if not defined MPV if exist "%ProgramFiles(x86)%\mpv\mpv.exe" set "MPV=%ProgramFiles(x86)%\mpv\mpv.exe"
 if not defined MPV if exist "%LOCALAPPDATA%\Programs\mpv\mpv.exe" set "MPV=%LOCALAPPDATA%\Programs\mpv\mpv.exe"

@@ -32,6 +32,8 @@ if not exist "%VIDEO%" goto novideo
 REM mpv 찾기: 환경변수 MPV 로 직접 지정 가능
 if defined MPV if not exist "%MPV%" set "MPV="
 if not defined MPV for /f "delims=" %%i in ('where mpv.exe 2^>nul') do if not defined MPV set "MPV=%%i"
+if not defined MPV if exist "%ProgramFiles%\MPV Player\mpv.exe" set "MPV=%ProgramFiles%\MPV Player\mpv.exe"
+if not defined MPV if exist "%ProgramFiles(x86)%\MPV Player\mpv.exe" set "MPV=%ProgramFiles(x86)%\MPV Player\mpv.exe"
 if not defined MPV if exist "%ProgramFiles%\mpv\mpv.exe" set "MPV=%ProgramFiles%\mpv\mpv.exe"
 if not defined MPV if exist "%ProgramFiles(x86)%\mpv\mpv.exe" set "MPV=%ProgramFiles(x86)%\mpv\mpv.exe"
 if not defined MPV if exist "%LOCALAPPDATA%\Programs\mpv\mpv.exe" set "MPV=%LOCALAPPDATA%\Programs\mpv\mpv.exe"
