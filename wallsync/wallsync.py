@@ -432,6 +432,12 @@ def run_follower(args, mpv, proc, duration):
 
 
 def main():
+    # 출력을 파일로 돌렸을 때 한글을 못 쓰는 환경에서도 멈추지 않게 함
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     argv = sys.argv[1:]
     mpv_args = []
     if "--" in argv:

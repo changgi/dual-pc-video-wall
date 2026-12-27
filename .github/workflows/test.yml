@@ -1,0 +1,78 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install mpv and ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mpv ffmpeg
+      - name: Sync accuracy (basic)
+        run: python3 tests/measure_sync.py --check
+      - name: Sync accuracy (simulated network)
+        run: python3 tests/measure_sync.py --network --check
+      - name: Sync accuracy (2x2 grid, auto discovery)
+        run: python3 tests/measure_sync.py --grid --check
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install mpv and ffmpeg
+        shell: pwsh
+        run: |
+          choco install mpv ffmpeg --no-progress -y
+          # choco 의 바로가기(shim) 대신 실제 mpv.exe 를 PATH 에 넣음
+          $real = Get-ChildItem "C:\ProgramData\chocolatey\lib" -Recurse -Filter mpv.exe -ErrorAction SilentlyContinue |
+                  Where-Object { $_.FullName -notmatch '\\bin\\' } | Select-Object -First 1
+          if ($real) { $real.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append; "mpv: $($real.FullName)" }
+          else { "::warning::real mpv.exe not found under chocolatey lib; using shim" }
+      - name: Versions
+        shell: pwsh
+        run: |
+          (Get-Command mpv.exe).Source
+          mpv --version | Select-Object -First 1
+          python --version
+      - name: PowerShell 5.1 syntax check
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem scripts\*.ps1) {
+            $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            "{0}: {1} errors" -f $f.Name, $e.Count
+            $bad += $e.Count
+          }
+          if ($bad) { exit 1 }
+      - name: Sync accuracy with real mpv over named pipes (basic)
+        run: python tests/measure_sync.py --check
+      - name: start-wall-lan.bat end to end (left + right)
+        shell: pwsh
+        run: |
+          ffmpeg -v error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=40" -pix_fmt yuv420p "$env:RUNNER_TEMP\wall test.mp4"
+          $env:MPV_ARGS = "--vo=null --ao=null"
+          $video = "$env:RUNNER_TEMP\wall test.mp4"
+          $l = Start-Process cmd -ArgumentList "/c", "scripts\start-wall-lan.bat left `"$video`" fill < NUL > `"$env:RUNNER_TEMP\left.log`" 2>&1" -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $r = Start-Process cmd -ArgumentList "/c", "scripts\start-wall-lan.bat right `"$video`" fill 127.0.0.1 < NUL > `"$env:RUNNER_TEMP\right.log`" 2>&1" -PassThru -WindowStyle Hidden
+          Start-Sleep 20
+          Get-Process mpv -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          "--- left ---";  Get-Content "$env:RUNNER_TEMP\left.log" -Encoding UTF8
+          "--- right ---"; Get-Content "$env:RUNNER_TEMP\right.log" -Encoding UTF8
+          $status = @(Select-String -Path "$env:RUNNER_TEMP\right.log" -Pattern '[+-]\s*\d+ ms' -Encoding UTF8)
+          if ($status.Count -lt 2) { "::error::follower printed no sync status lines"; exit 1 }
+          "::notice title=bat e2e::follower status lines: $($status.Count); last: $($status[-1].Line.Trim())"
+      - name: Sync accuracy (2x2 grid, auto discovery by broadcast)
+        continue-on-error: true
+        run: python tests/measure_sync.py --grid --check

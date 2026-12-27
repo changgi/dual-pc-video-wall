@@ -11,6 +11,7 @@ REM       start-wall-lan.bat 0-0 "영상파일경로" fill
 REM       start-wall-lan.bat 1-1 "영상파일경로" fill [기준PC의IP주소]
 REM IP 주소를 생략하면 같은 네트워크에서 기준 PC를 자동으로 찾습니다.
 REM 베젤 보정: set BEZEL=0.04   반복 재생: set LOOP=1   포트 변경: set PORT=8765
+REM mpv 옵션 추가: set MPV_ARGS=--screen=1   (예: 두 번째 모니터에 띄우기)
 
 if "%~2"=="" goto usage
 set "SIDE=%~1"
@@ -54,7 +55,7 @@ if "%CELL%"=="0-0" goto runleader
 if "%LEADER%"=="" echo 기준 PC를 자동으로 찾습니다.
 if not "%LEADER%"=="" echo 기준 PC: %LEADER%
 if not "%LEADER%"=="" set "OPTS=%OPTS% --leader %LEADER%"
-%PY% "%WALLSYNC%" follower --video "%VIDEO%" --mpv "%MPV%" --mute %OPTS%
+%PY% "%WALLSYNC%" follower --video "%VIDEO%" --mpv "%MPV%" --mute %OPTS% -- %MPV_ARGS%
 if errorlevel 1 pause
 goto :eof
 
@@ -62,7 +63,7 @@ goto :eof
 echo 이 PC가 기준입니다. 나머지 PC가 모두 연결되면 재생이 시작됩니다.
 echo 자동으로 못 찾는 PC에는 아래 IP 주소 중 같은 네트워크의 것을 넣으세요:
 for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /c:"IPv4"') do echo    %%a
-%PY% "%WALLSYNC%" leader --video "%VIDEO%" --mpv "%MPV%" %OPTS%
+%PY% "%WALLSYNC%" leader --video "%VIDEO%" --mpv "%MPV%" %OPTS% -- %MPV_ARGS%
 if errorlevel 1 pause
 goto :eof
 
