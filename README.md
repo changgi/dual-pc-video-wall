@@ -1,5 +1,7 @@
 # Dual PC Video Wall
 
+[![test](https://github.com/changgi/dual-pc-video-wall/actions/workflows/test.yml/badge.svg)](https://github.com/changgi/dual-pc-video-wall/actions/workflows/test.yml)
+
 일체형 PC 2대를 나란히 놓고, 하나의 영상을 좌우로 이어서 동기화 재생하는 비디오 월 도구 모음입니다.
 
 ```
@@ -77,6 +79,8 @@ scripts\start-wall-lan.bat right "C:\Videos\myvideo.mp4" fill 192.168.0.10
 - 처음 실행할 때 왼쪽 PC에 Windows 방화벽 창이 뜨면 "허용"을 눌러야 오른쪽 PC가 연결됩니다.
 - 오른쪽 PC는 맞추는 동안 재생 속도를 잠깐씩(보통 0.5초 이내) 2~25% 올리거나 내립니다.
 - 검은 창에 5초마다 `차이 +3 ms` 같은 상태가 나옵니다.
+- 왼쪽 PC가 꺼져도 오른쪽은 혼자 계속 재생하고, 왼쪽이 다시 켜지면 다시 맞춥니다.
+- mpv 옵션을 더 주려면 실행 전에 `set MPV_ARGS=--screen=1`처럼 넣습니다(예: 두 번째 모니터에 띄우기).
 
 #### PC가 3대 이상일 때 (예: 2×2, 4대 한 줄)
 
@@ -166,7 +170,7 @@ dual-pc-video-wall/
 ├── wallsync/
 │   └── wallsync.py      # 같은 네트워크용 동기화 도구 (파이썬 표준 라이브러리만 사용)
 ├── tests/
-│   ├── measure_sync.py  # 동기화 정확도 측정
+│   ├── measure_sync.py  # 동기화 정확도 측정 (--network, --grid, --check)
 │   └── logpos.lua       # 측정용 mpv 스크립트
 ├── scripts/
 │   ├── install.ps1      # 프로그램 설치
@@ -289,14 +293,30 @@ Linux 한 대에서 mpv 여러 개를 화면 출력 없이 실행하고, 0.25초
 - `start-wall-lan.bat`이 파이썬을 찾아 wallsync 를 실행하고, mpv 가 바로 꺼지면 오류로 끝나는 것. 2대(left/right)와 격자(`GRID=2x2`, `1-1`) 인수 처리, 잘못된 칸·모드 거부
 - 격자 자르기 계산 결과가 Linux 와 같음
 - `start-wall.bat`이 영상 폴더에 `syncplay.ini`를 만들고, 이미 있으면 그대로 두는 것
-- wallsync 의 이름 있는 파이프 통신: mpv 대신 같은 방식으로 응답하는 가짜 서버를 띄워 요청 200회를 주고받음 (Python 3.14)
+- wallsync 의 이름 있는 파이프 통신: mpv 대신 같은 방식으로 응답하는 가짜 서버를 띄워 요청 200회를 주고받음 (Python 3.14). 실제 mpv 와의 통신은 아래 자동 검사에서 확인
+
+### 자동 검사 (GitHub Actions)
+
+코드를 올릴 때마다 Linux 와 Windows 서버에서 실제 mpv 를 설치해 아래를 돌립니다. 결과는 저장소의 Actions 탭에서 볼 수 있습니다.
+
+| 검사 | Linux | Windows |
+|------|-------|---------|
+| 동기화 정확도 (건너뛰기·늦은 합류·반복·일시정지) | ○ | ○ (이름 있는 파이프 통신) |
+| 네트워크 지연·흔들림·유실 흉내 | ○ | - |
+| 2×2 격자 4대 + 기준 PC 자동 찾기 | ○ | ○ |
+| `start-wall-lan.bat` 좌·우 실제 실행 | - | ○ |
+| `.ps1` 문법 (PowerShell 5.1) | - | ○ |
+
+합격 기준은 안정 구간에서 차이의 중앙값 40 ms, 90% 값 80 ms 이내입니다. 첫 실행(Windows Server, mpv 실물)에서 평소 재생 중앙값 0~7 ms, 격자 13~16 ms 가 나왔습니다.
+
+이 밖에 기준 PC가 꺼졌다 다시 켜지는 경우를 Linux 에서 따로 시험했습니다. 따라오는 PC는 혼자 계속 재생하다가, 기준 PC가 돌아오면 다시 찾아 맞춥니다(다시 맞춘 뒤 중앙값 10 ms).
 
 ### 아직 확인하지 못한 것
 
-- Windows 에서 실제 mpv 를 띄운 wallsync 재생 (통신 방식만 가짜 서버로 확인)
-- 실제 두 PC 사이에서의 기준 PC 자동 찾기 (네트워크 장치가 여러 개인 PC에서는 못 찾을 수 있어 IP 직접 입력을 남겨 둠)
-- `install.ps1`의 실제 설치와 방화벽 규칙 추가
-- 실제 일체형 PC 두 대에서의 재생, 실제 화면에서의 이음매와 베젤 보정
+- 실제 일체형 PC 두 대와 실제 모니터에서의 재생. 자동 검사는 한 컴퓨터 안에서 화면 출력 없이 돌리므로, 화면에서 이음매가 어떻게 보이는지와 모니터마다 다른 표시 지연, 베젤 보정의 실제 모습은 확인하지 못했습니다.
+- 서로 다른 두 PC 사이에서의 기준 PC 자동 찾기. 같은 컴퓨터 안에서는 Linux·Windows 모두 동작했지만, 네트워크 장치가 여러 개인 PC에서는 못 찾을 수 있어 IP 직접 입력을 남겨 두었습니다.
+- `install.ps1`의 실제 설치(winget)와 방화벽 규칙 추가
+- Syncplay 방식(`start-wall.bat`)의 Windows 실제 실행
 
 ## 라이선스
 
