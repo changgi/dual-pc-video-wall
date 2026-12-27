@@ -66,7 +66,7 @@ echo 설정 파일을 만들었습니다: %VDIR%syncplay.ini
 echo 위치: %SIDE% / 모드: %MODE% / 방: %ROOM% / 서버: %HOST% / 베젤: %BEZEL%
 echo 두 PC가 모두 접속한 뒤, 한쪽에서 스페이스바를 누르면 같이 재생됩니다.
 echo 필터: %VF%
-"%SYNCPLAY%" --no-gui -a %HOST% -n PC-%SIDE% -r %ROOM% --player-path "%MPV%" "%VIDEO%" -- --fs --border=no "--vf=%VF%" %MUTE% %LOOPOPT%
+"%SYNCPLAY%" --no-gui -a %HOST% -n PC-%SIDE% -r %ROOM% --player-path "%MPV%" "%VIDEO%" -- --fs --border=no "--vf=%VF%" %MUTE% %LOOPOPT% %MPV_ARGS%
 goto :eof
 
 :usage

@@ -86,3 +86,79 @@ jobs:
       - name: Sync accuracy (2x2 grid, auto discovery by broadcast)
         continue-on-error: true
         run: python tests/measure_sync.py --grid --check
+
+  windows-install:
+    # install.ps1 로 실제 설치한 뒤, PATH 를 손대지 않고 배치 파일이 프로그램을 찾아 실행하는지 확인
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run install.ps1 (winget)
+        shell: powershell
+        run: |
+          $w = Get-Command winget -ErrorAction SilentlyContinue
+          if (-not $w) { "::error title=install::winget is not available on this runner"; exit 1 }
+          "winget: " + (winget --version)
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Position left -OpenFirewall
+          "install.ps1 exit code: $LASTEXITCODE"
+      - name: Where did things land
+        if: always()
+        shell: powershell
+        run: |
+          $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Microsoft\WinGet")
+          foreach ($name in 'mpv.exe','Syncplay.exe','syncplayConsole.exe','syncplayServer.exe','ffmpeg.exe') {
+            $hit = @(Get-ChildItem $roots -Recurse -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object FullName)
+            "::notice title=installed::$name -> " + ($(if ($hit) { $hit -join ' | ' } else { 'NOT FOUND' }))
+          }
+          $onpath = @('mpv.exe','ffmpeg.exe','py.exe','python.exe' | ForEach-Object { $c = Get-Command $_ -ErrorAction SilentlyContinue; "$_=" + $(if ($c) { $c.Source } else { 'no' }) })
+          "::notice title=on PATH (this shell)::" + ($onpath -join ' ; ')
+          $rule = Get-NetFirewallRule -DisplayName "dual-pc-video-wall wallsync (UDP 8765)" -ErrorAction SilentlyContinue
+          "::notice title=firewall rule::" + $(if ($rule) { "present, enabled=$($rule.Enabled), profile=$($rule.Profile)" } else { 'missing' })
+      - name: start-wall-lan.bat finds mpv by itself (left + right)
+        if: always()
+        shell: powershell
+        run: |
+          $ff = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
+          if (-not $ff) { $ff = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet" -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+          $video = "$env:RUNNER_TEMP\wall test.mp4"
+          & $ff -v error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=40" -pix_fmt yuv420p $video
+          $env:MPV_ARGS = "--vo=null --ao=null"
+          Start-Process cmd -ArgumentList "/c", "scripts\start-wall-lan.bat left `"$video`" fill < NUL > `"$env:RUNNER_TEMP\l.log`" 2>&1" -WindowStyle Hidden
+          Start-Sleep 3
+          Start-Process cmd -ArgumentList "/c", "scripts\start-wall-lan.bat right `"$video`" fill 127.0.0.1 < NUL > `"$env:RUNNER_TEMP\r.log`" 2>&1" -WindowStyle Hidden
+          Start-Sleep 20
+          Get-Process mpv -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          "--- left ---";  Get-Content "$env:RUNNER_TEMP\l.log" -Encoding UTF8
+          "--- right ---"; Get-Content "$env:RUNNER_TEMP\r.log" -Encoding UTF8
+          $status = @(Select-String -Path "$env:RUNNER_TEMP\r.log" -Pattern '[+-]\s*\d+ ms' -Encoding UTF8)
+          if ($status.Count -lt 2) {
+            $tail = (Get-Content "$env:RUNNER_TEMP\r.log" -Encoding UTF8 | Select-Object -Last 2) -join ' / '
+            "::error title=lan bat after install::no sync status lines. last output: $tail"; exit 1
+          }
+          "::notice title=lan bat after install::status lines: $($status.Count); last: $($status[-1].Line.Trim())"
+      - name: start-wall.bat with Syncplay (local server, left + right)
+        if: always()
+        shell: powershell
+        run: |
+          $video = "$env:RUNNER_TEMP\wall test.mp4"
+          $server = Get-ChildItem $env:ProgramFiles, ${env:ProgramFiles(x86)} -Recurse -Filter syncplayServer.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $server) { "::error title=syncplay bat::syncplayServer.exe not found, cannot run a local server"; exit 1 }
+          Start-Process $server.FullName -ArgumentList "--port", "8999" -WindowStyle Hidden
+          Start-Sleep 3
+          $env:MPV_ARGS = "--vo=null --ao=null"
+          Start-Process cmd -ArgumentList "/c", "scripts\start-wall.bat left `"$video`" fill citest localhost:8999 < NUL > `"$env:RUNNER_TEMP\sl.log`" 2>&1" -WindowStyle Hidden
+          Start-Sleep 2
+          Start-Process cmd -ArgumentList "/c", "scripts\start-wall.bat right `"$video`" fill citest localhost:8999 < NUL > `"$env:RUNNER_TEMP\sr.log`" 2>&1" -WindowStyle Hidden
+          Start-Sleep 20
+          $mpv = @(Get-Process mpv -ErrorAction SilentlyContinue).Count
+          $sp = @(Get-Process | Where-Object { $_.ProcessName -match '^syncplay' -and $_.ProcessName -notmatch 'Server' }).Count
+          $ini = Test-Path "$env:RUNNER_TEMP\syncplay.ini"
+          Get-Process mpv, Syncplay*, syncplay* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          "--- left ---";  Get-Content "$env:RUNNER_TEMP\sl.log" -Encoding UTF8
+          "--- right ---"; Get-Content "$env:RUNNER_TEMP\sr.log" -Encoding UTF8
+          $tail = (Get-Content "$env:RUNNER_TEMP\sl.log" -Encoding UTF8 | Select-Object -Last 3) -join ' / '
+          $msg = "mpv processes=$mpv, syncplay clients=$sp, syncplay.ini created=$ini; left log tail: $tail"
+          if ($mpv -lt 2) { "::error title=syncplay bat::$msg"; exit 1 }
+          "::notice title=syncplay bat::$msg"
