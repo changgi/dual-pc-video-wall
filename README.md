@@ -82,6 +82,17 @@ scripts\start-wall-lan.bat right "C:\Videos\myvideo.mp4" fill 192.168.0.10
 - 왼쪽 PC가 꺼져도 오른쪽은 혼자 계속 재생하고, 왼쪽이 다시 켜지면 다시 맞춥니다.
 - mpv 옵션을 더 주려면 실행 전에 `set MPV_ARGS=--screen=1`처럼 넣습니다(예: 두 번째 모니터에 띄우기).
 
+#### 처음 연결할 때: 재생 없이 연결만 확인
+
+영상을 틀기 전에 두 PC가 서로 통하는지만 볼 수 있습니다. 왼쪽 PC에서 먼저 실행하고, 오른쪽 PC에서 실행하면 됩니다.
+
+```bat
+scripts\check-network.bat left
+scripts\check-network.bat right
+```
+
+오른쪽 창에 `성공: 20회 중 20회 응답 ... 왕복 시간 최소 0.4 / 중앙 0.5 / 최대 0.9 ms`처럼 나오면 준비된 것입니다. `실패`가 나오면 창에 적힌 세 가지(왼쪽 PC 실행 여부, 방화벽, 같은 네트워크인지)를 차례로 확인하고, 자동으로 못 찾는 경우 `check-network.bat right 192.168.0.10`처럼 왼쪽 PC 주소를 붙입니다.
+
 #### PC가 3대 이상일 때 (예: 2×2, 4대 한 줄)
 
 실행 전에 `set GRID=가로x세로`로 배열을 알려 주고, 위치를 `열-행`으로 적습니다. 왼쪽 위가 `0-0`이고 그 PC가 기준입니다.
@@ -157,6 +168,35 @@ scripts\start-wall-lan.bat left "C:\Videos\myvideo.mp4" fill
 
 값은 `두 화면의 그림 사이 간격 ÷ 화면 한 대의 그림 가로 폭`입니다. 예: 그림 폭이 50cm이고 두 그림 사이(양쪽 테두리 합)가 2cm면 `2 ÷ 50 = 0.04`. 양쪽 PC에 **같은 값**을 넣어야 합니다. 테두리에 가려지는 만큼 그림이 덜 보이게 됩니다.
 
+## 화면 지연 보정 (모니터마다 표시 속도가 다를 때)
+
+재생 위치를 맞춰도 모니터가 화면을 내보내는 속도가 다르면 눈에는 어긋나 보일 수 있습니다. 두 사람이 동시에 말해도 한쪽 스피커가 멀리 있으면 늦게 들리는 것과 같습니다. 이럴 때는 따라오는 PC에서 실행 전에 보정값을 넣습니다.
+
+```bat
+set OFFSET_MS=30
+scripts\start-wall-lan.bat right "C:\Videos\myvideo.mp4" fill
+```
+
+오른쪽 화면이 **늦게** 보이면 양수(그만큼 앞서 재생), **빨리** 보이면 음수를 넣습니다. 맞출 때는 막대가 화면을 가로지르는 시험 영상이 편합니다.
+
+```powershell
+.\scripts\make-test-video.ps1 -Shape wide -Sweep     # 32:9, half 모드용
+.\scripts\make-test-video.ps1 -Shape normal -Sweep   # 16:9, fill 모드용
+```
+
+흰 세로 막대가 2초마다 왼쪽 끝에서 오른쪽 끝까지 지나가고, 1초·3초·5초...에 한가운데 이음매를 지납니다. 막대가 이음매에서 잠깐 사라졌다 나타나면 오른쪽이 늦은 것(양수로), 양쪽에 동시에 보이면 오른쪽이 빠른 것(음수로)입니다. 3840 폭 영상에서 막대는 1초에 1920픽셀을 가므로 33 ms(한 프레임) 어긋남이 약 64픽셀 틈으로 보입니다.
+
+## PC를 켜면 바로 재생되게 (바로가기)
+
+전시처럼 매일 켜고 끄는 곳에서는 바로가기를 만들어 둡니다. `-Startup`을 붙이면 시작프로그램에 들어가 로그인과 함께 실행됩니다.
+
+```powershell
+.\scripts\make-shortcut.ps1 -Position left  -Video "C:\Videos\myvideo.mp4" -Mode fill -Loop -Startup
+.\scripts\make-shortcut.ps1 -Position right -Video "C:\Videos\myvideo.mp4" -Mode fill -Loop -Startup
+```
+
+`-Grid 2x2`, `-Bezel 0.04`, `-OffsetMs 30`, `-Leader 192.168.0.10`도 줄 수 있습니다. 켜는 순서는 상관없습니다. 왼쪽 PC는 오른쪽이 연결될 때까지 기다리고, 오른쪽 PC는 왼쪽을 찾을 때까지 계속 시도합니다. 그만두려면 만들어진 바로가기(`Video Wall (left).lnk`)를 지우면 됩니다.
+
 ## 반복 재생
 
 전시처럼 계속 돌릴 때는 양쪽 PC에서 실행 전에 `set LOOP=1`을 넣습니다. wallsync는 끝에서 처음으로 넘어가는 순간 잠깐(측정값 최대 0.3초) 어긋났다가 다시 맞춥니다.
@@ -176,6 +216,8 @@ dual-pc-video-wall/
 ├── scripts/
 │   ├── install.ps1      # 프로그램 설치
 │   ├── start-wall-lan.bat  # wallsync 로 동기화 재생 (평소에 쓰는 것)
+│   ├── check-network.bat   # 재생 없이 두 PC 사이 연결만 확인
+│   ├── make-shortcut.ps1   # 바탕화면·시작프로그램 바로가기 만들기
 │   ├── start-wall.bat   # Syncplay 로 동기화 재생 (인터넷 경유)
 │   ├── play-left.bat    # 왼쪽 단독 재생 (화면 맞춤 확인용, 동기화 없음)
 │   ├── play-right.bat   # 오른쪽 단독 재생
@@ -312,8 +354,10 @@ Linux 한 대에서 mpv 여러 개를 화면 출력 없이 실행하고, 0.25초
 | `install.ps1` 실제 설치(winget)와 방화벽 규칙 추가 | - | ○ |
 | 설치 직후 `start-wall-lan.bat`이 mpv 를 스스로 찾아 좌·우 실행 | - | ○ |
 | `start-wall.bat`(Syncplay, 서버를 같은 컴퓨터에 띄움) 좌·우 실행 | - | ○ |
-| 회귀 시험 32개 (mpv 없이 도는 격자 계산·상수·배치 파일 검사) | ○ | ○ |
-| 게이트 자기시험(7케이스) · 문서–코드 수치 동기화 | ○ | - |
+| 화면 지연 보정(`--offset 100` → 측정 차이 약 100 ms) | ○ | ○ |
+| `check-network.bat` 좌·우, `make-shortcut.ps1`, 막대 시험 영상 생성 | - | ○ |
+| 회귀 시험 42개 (mpv 없이 도는 격자 계산·상수·배치 파일 검사) | ○ | ○ |
+| 게이트 자기시험(8케이스) · 문서–코드 수치 동기화 | ○ | - |
 
 합격 기준은 안정 구간에서 차이의 중앙값 40 ms, 90% 값 80 ms 이내입니다. 첫 실행(Windows Server, mpv 실물)에서 평소 재생 중앙값 0~7 ms, 격자 13~16 ms 가 나왔습니다.
 
@@ -330,13 +374,13 @@ Linux 한 대에서 mpv 여러 개를 화면 출력 없이 실행하고, 0.25초
 ## 🚦 게이트 (자기시험 · 문서 수치)
 
 ```bash
-python3 tests/test_wallsync.py               # 회귀 시험 32개 — mpv 없이 도는 격자 계산·상수·배치 파일 검사
-python3 scripts/gate_selftest.py             # 게이트 자기시험 — 결함을 넣어 실제로 멈추는지(7케이스)
+python3 tests/test_wallsync.py               # 회귀 시험 42개 — mpv 없이 도는 격자 계산·상수·배치 파일 검사
+python3 scripts/gate_selftest.py             # 게이트 자기시험 — 결함을 넣어 실제로 멈추는지(8케이스)
 python3 scripts/verify_doc_sync.py --gate    # 문서–코드 수치 동기화 — 지난 값이 현재 주장으로 남으면 실패
 ```
 
-`scripts/gate_selftest.json` 이 `tests/test_wallsync.py` 회귀 시험 32개를 결함 주입 대상으로 삼는다(격자 자르기 계산 · 반복 재생 경계 · 건너뛰기 문턱 · 오른쪽 음소거 · 방화벽 포트 · winget mpv 경로).
-문서 수치는 `scripts/doc_sync_facts.json`(기본 포트 8765 · 상태 출력 5초마다 · 속도 조절 2~25% · 보정 0.5초 이내 · Syncplay 서버 8995 · 회귀 시험 32개 · 게이트 7케이스)을 저장소 실물과 대조한다.
+`scripts/gate_selftest.json` 이 `tests/test_wallsync.py` 회귀 시험 42개를 결함 주입 대상으로 삼는다(격자 자르기 계산 · 반복 재생 경계 · 건너뛰기 문턱 · 오른쪽 음소거 · 방화벽 포트 · winget mpv 경로 · 화면 지연 보정).
+문서 수치는 `scripts/doc_sync_facts.json`(기본 포트 8765 · 상태 출력 5초마다 · 속도 조절 2~25% · 보정 0.5초 이내 · Syncplay 서버 8995 · 회귀 시험 42개 · 게이트 8케이스)을 저장소 실물과 대조한다.
 
 ## 라이선스
 

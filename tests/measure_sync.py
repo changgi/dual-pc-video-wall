@@ -177,6 +177,17 @@ def basic():
     print("4. 기준 PC 일시정지 4초 후 재개")
     d = diffs(run(tmp, video, "pause", 28, {"LOGPOS_PAUSE": "8"}))
     report(d, 4, 8, "정지 전", True); report(d, 13, 16, "재개 직후 3초"); report(d, 17, 28, "그 뒤", True)
+    print("5. 화면 지연 보정: 따라오는 PC에 --offset 100 (100 ms 앞서 재생해야 함)")
+    d = diffs(run(tmp, video, "offset", 20, extra=["--offset", "100"]))
+    v = sorted(x for t, x in d if 6 <= t < 20)
+    med = v[len(v) // 2] if v else -1
+    ok = 60 <= med <= 140
+    line = "  %-26s 표본 %3d  중앙값 %4.0f ms (기대 100 ms)" % ("보정 적용 뒤", len(v), med)
+    print(line + ("" if ok else "   <-- 기준 초과"), flush=True)
+    if CI:
+        print("::%s title=%s::%s" % ("notice" if ok else "error", sys.platform, line.strip()), flush=True)
+    if not ok:
+        failures.append("offset")
 
 
 def network():

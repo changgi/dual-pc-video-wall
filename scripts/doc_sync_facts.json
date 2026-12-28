@@ -116,13 +116,13 @@
       "id": "unit-tests",
       "project": "dual-pc-video-wall",
       "label": "mpv 없이 도는 회귀 시험 수 (tests/test_wallsync.py)",
-      "value": "32",
+      "value": "42",
       "as_of": "2026-12-28",
-      "source": "README 게이트 절 「회귀 시험 32개」 ↔ tests/test_wallsync.py 의 def test_ 메서드 수 = python3 tests/test_wallsync.py → 32 tests OK",
+      "source": "README 게이트 절 「회귀 시험 42개」 ↔ tests/test_wallsync.py 의 def test_ 메서드 수 = python3 tests/test_wallsync.py → 42 tests OK",
       "stale": [
-        "회귀 시험 30개",
-        "회귀 시험 31개",
-        "회귀 시험 33개"
+        "회귀 시험 32개",
+        "회귀 시험 41개",
+        "회귀 시험 43개"
       ],
       "severity": "fail",
       "why": "시험을 더하거나 지우면서 README 수를 안 고치면 어긋난다.",
@@ -136,13 +136,13 @@
       "id": "gate-cases",
       "project": "dual-pc-video-wall",
       "label": "게이트 자기시험 케이스 수 (scripts/gate_selftest.json)",
-      "value": "7",
+      "value": "8",
       "as_of": "2026-12-28",
-      "source": "README 게이트 절 「7케이스」 ↔ scripts/gate_selftest.json cases 배열 길이 = 7",
+      "source": "README 게이트 절 「8케이스」 ↔ scripts/gate_selftest.json cases 배열 길이 = 8",
       "stale": [
-        "6케이스",
-        "8케이스",
-        "5케이스"
+        "7케이스",
+        "9케이스",
+        "6케이스"
       ],
       "severity": "fail",
       "why": "자기시험 케이스를 더하거나 빼면서 README 수를 안 고치면 어긋난다.",

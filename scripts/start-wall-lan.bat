@@ -12,6 +12,7 @@ REM       start-wall-lan.bat 1-1 "영상파일경로" fill [기준PC의IP주소]
 REM IP 주소를 생략하면 같은 네트워크에서 기준 PC를 자동으로 찾습니다.
 REM 베젤 보정: set BEZEL=0.04   반복 재생: set LOOP=1   포트 변경: set PORT=8765
 REM mpv 옵션 추가: set MPV_ARGS=--screen=1   (예: 두 번째 모니터에 띄우기)
+REM 화면 지연 보정: set OFFSET_MS=30   (따라오는 PC 화면이 늦게 보이면 양수, 빨리 보이면 음수)
 
 if "%~2"=="" goto usage
 set "SIDE=%~1"
@@ -57,6 +58,8 @@ if "%CELL%"=="0-0" goto runleader
 if "%LEADER%"=="" echo 기준 PC를 자동으로 찾습니다.
 if not "%LEADER%"=="" echo 기준 PC: %LEADER%
 if not "%LEADER%"=="" set "OPTS=%OPTS% --leader %LEADER%"
+if not "%OFFSET_MS%"=="" set "OPTS=%OPTS% --offset %OFFSET_MS%"
+if not "%OFFSET_MS%"=="" echo 화면 지연 보정: %OFFSET_MS% ms
 %PY% "%WALLSYNC%" follower --video "%VIDEO%" --mpv "%MPV%" --mute %OPTS% -- %MPV_ARGS%
 if errorlevel 1 pause
 goto :eof

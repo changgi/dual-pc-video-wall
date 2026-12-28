@@ -91,6 +91,36 @@ jobs:
           $status = @(Select-String -Path "$env:RUNNER_TEMP\right.log" -Pattern '[+-]\s*\d+ ms' -Encoding UTF8)
           if ($status.Count -lt 2) { "::error::follower printed no sync status lines"; exit 1 }
           "::notice title=bat e2e::follower status lines: $($status.Count); last: $($status[-1].Line.Trim())"
+      - name: check-network.bat (left + right)
+        shell: pwsh
+        run: |
+          Start-Process cmd -ArgumentList "/c", "scripts\check-network.bat left < NUL > `"$env:RUNNER_TEMP\cl.log`" 2>&1" -WindowStyle Hidden
+          Start-Sleep 3
+          cmd /c "scripts\check-network.bat right 127.0.0.1 < NUL > `"$env:RUNNER_TEMP\cr.log`" 2>&1"
+          Get-Process python*, py -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "--- left ---";  Get-Content "$env:RUNNER_TEMP\cl.log" -Encoding UTF8
+          "--- right ---"; Get-Content "$env:RUNNER_TEMP\cr.log" -Encoding UTF8
+          $ok = @(Select-String -Path "$env:RUNNER_TEMP\cr.log" -Pattern '20\D+20\D' -Encoding UTF8)
+          $last = (Get-Content "$env:RUNNER_TEMP\cr.log" -Encoding UTF8 | Where-Object { $_ -match 'ms' } | Select-Object -Last 1)
+          if (-not $ok) { "::error title=check-network::no 20/20 line. last: $last"; exit 1 }
+          "::notice title=check-network::$last"
+      - name: make-shortcut.ps1 and sweep test video
+        shell: powershell
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "lnk"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-shortcut.ps1 -Position right -Video "C:\Videos\my video.mp4" -Mode fill -Grid 2x2 -Bezel 0.04 -OffsetMs 30 -Loop -Leader 192.168.0.10 -OutputDir $out
+          $lnk = Join-Path $out "Video Wall (right).lnk"
+          if (-not (Test-Path $lnk)) { "::error title=shortcut::shortcut was not created"; exit 1 }
+          $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+          "::notice title=shortcut::" + $sc.TargetPath + " " + $sc.Arguments
+          foreach ($need in 'set GRID=2x2', 'set BEZEL=0.04', 'set OFFSET_MS=30', 'set LOOP=1', 'start-wall-lan.bat', 'my video.mp4', '192.168.0.10') {
+            if ($sc.Arguments -notlike "*$need*") { "::error title=shortcut::missing '$need' in arguments"; exit 1 }
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-test-video.ps1 -Shape wide -Sweep -Seconds 3 -OutputFile "$env:RUNNER_TEMP\sweep.mp4"
+          $size = ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0 "$env:RUNNER_TEMP\sweep.mp4"
+          "::notice title=sweep video::size $size"
+          if ($size -ne "3840,1080") { "::error title=sweep video::unexpected size $size"; exit 1 }
       - name: Sync accuracy (2x2 grid, auto discovery by broadcast)
         continue-on-error: true
         run: python tests/measure_sync.py --grid --check

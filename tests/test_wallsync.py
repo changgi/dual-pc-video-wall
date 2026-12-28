@@ -256,6 +256,77 @@ class MpvConfigTest(unittest.TestCase):
         self.assertNotIn("mute=yes", left)
 
 
+class TargetPositionTest(unittest.TestCase):
+    """target_position — 따라오는 PC가 맞출 목표 위치(왕복 시간·화면 지연 보정)."""
+
+    def test_adds_half_of_round_trip(self):
+        self.assertAlmostEqual(wallsync.target_position(10.0, False, 0.020), 10.010, places=6)
+
+    def test_offset_moves_target_in_milliseconds(self):
+        # --offset 30: 이 PC 화면이 30ms 늦게 보이므로 30ms 앞서 재생
+        self.assertAlmostEqual(wallsync.target_position(10.0, False, 0.0, 30), 10.030, places=6)
+        self.assertAlmostEqual(wallsync.target_position(10.0, False, 0.0, -30), 9.970, places=6)
+
+    def test_paused_leader_ignores_round_trip_and_offset(self):
+        self.assertEqual(wallsync.target_position(10.0, True, 0.5, 100), 10.0)
+
+
+class CheckModeTest(unittest.TestCase):
+    """wallsync.py check — 재생 없이 두 PC 사이 연결만 확인."""
+
+    def _run(self, *argv, timeout=30):
+        import subprocess
+        import sys
+        return subprocess.run([sys.executable, "-B", str(WALLSYNC_DIR / "wallsync.py"), *argv],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+
+    def test_fails_when_nobody_answers(self):
+        r = self._run("check", "--leader", "127.0.0.1", "--port", "8791", "--count", "1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_listener_and_checker_talk_over_udp(self):
+        import subprocess
+        import sys
+        import time
+        listener = subprocess.Popen([sys.executable, "-B", str(WALLSYNC_DIR / "wallsync.py"), "check", "--listen",
+                                     "--bind", "127.0.0.1", "--port", "8792"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(1.0)
+            r = self._run("check", "--leader", "127.0.0.1", "--port", "8792", "--count", "3", "--stop-listener")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(listener.wait(timeout=10), 0)
+        finally:
+            if listener.poll() is None:
+                listener.kill()
+
+    def test_playback_roles_still_need_a_video(self):
+        r = self._run("follower")
+        self.assertNotEqual(r.returncode, 0)
+
+
+class HelperScriptsTest(unittest.TestCase):
+    """연결 확인·바로가기·시험 영상 스크립트의 약속."""
+
+    def test_lan_script_passes_offset(self):
+        self.assertIn('if not "%OFFSET_MS%"=="" set "OPTS=%OPTS% --offset %OFFSET_MS%"',
+                      read_text("scripts/start-wall-lan.bat"))
+
+    def test_check_network_listens_on_left_and_uses_default_port(self):
+        text = read_text("scripts/check-network.bat")
+        self.assertIn('if "%%PORT%%"=="" set "PORT=%d"' % wallsync.DEFAULT_PORT, text)
+        self.assertIn("check --listen --port %PORT%", text)
+        self.assertIn('"%WALLSYNC%" check %OPTS%', text)
+
+    def test_shortcut_runs_the_lan_script(self):
+        text = read_text("scripts/make-shortcut.ps1")
+        self.assertIn('Join-Path $PSScriptRoot "start-wall-lan.bat"', text)
+        self.assertIn('[Environment]::GetFolderPath("Startup")', text)
+
+    def test_sweep_video_moves_a_bar_across_the_width(self):
+        self.assertIn("overlay=x='mod(t*W/2", read_text("scripts/make-test-video.ps1"))
+
+
 class SecurityRegressionTest(unittest.TestCase):
     """셸을 거치지 않는 실행 — 사용자 입력이 명령으로 흘러가지 않는다."""
 

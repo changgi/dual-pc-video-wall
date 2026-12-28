@@ -247,6 +247,18 @@ def wrap(err, duration, loop):
     return err
 
 
+def target_position(leader_pos, leader_paused, rtt, offset_ms=0.0):
+    """기준 PC가 '지금' 있을 위치(초). 따라오는 PC가 맞춰야 할 목표.
+
+    응답이 오는 데 걸린 시간(왕복의 절반)만큼 기준 PC는 더 나아가 있다.
+    offset_ms 는 화면 표시 지연 보정: 이 PC 화면이 늦게 보이면 양수로 주어 그만큼 앞서 재생한다.
+    기준 PC가 멈춰 있으면 둘 다 더하지 않고 같은 위치에 선다.
+    """
+    if leader_paused:
+        return leader_pos
+    return leader_pos + rtt / 2.0 + offset_ms / 1000.0
+
+
 def run_follower(args, mpv, proc, duration):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(PING_INTERVAL)
@@ -348,7 +360,7 @@ def run_follower(args, mpv, proc, duration):
             # 평소보다 많이 늦게 온 응답은 "왕복의 절반" 추정이 부정확하므로 위치 계산에 쓰지 않음
             noisy = rtt > best + max(0.004, best)
             l_paused = bool(reply.get("pause"))
-            target = float(reply["pos"]) + (0.0 if l_paused else rtt / 2.0)
+            target = target_position(float(reply["pos"]), l_paused, rtt, args.offset)
             err = wrap(target - float(my_pos), duration, args.loop)
 
             if l_paused:
@@ -431,6 +443,87 @@ def run_follower(args, mpv, proc, duration):
     log("mpv 종료 - 마칩니다")
 
 
+# ----------------------------------------------------------------- check ---
+
+def run_check(args):
+    """mpv 없이 두 PC 사이의 연결(자동 찾기·방화벽·왕복 시간)만 확인한다.
+
+    기준 PC:      python wallsync.py check --listen
+    따라오는 PC:  python wallsync.py check [--leader 기준PC주소]
+    """
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    if args.listen:
+        sock.bind((args.bind, args.port))
+        sock.settimeout(1.0)
+        log("연결 확인: 기준 PC 쪽에서 대기 중 (UDP %d). 다른 PC에서 check 를 실행하세요. 끝내려면 Ctrl+C" % args.port)
+        seen = {}
+        try:
+            while True:
+                try:
+                    data, addr = sock.recvfrom(2048)
+                    msg = json.loads(data.decode("utf-8"))
+                except socket.timeout:
+                    continue
+                except (ValueError, OSError):
+                    continue
+                if msg.get("t") != "ping":
+                    continue
+                reply = {"t": "state", "c": msg.get("c"), "pos": 0.0, "pause": True, "dur": 0.0, "started": False}
+                sock.sendto(json.dumps(reply).encode("utf-8"), addr)
+                seen[addr[0]] = seen.get(addr[0], 0) + 1
+                if seen[addr[0]] == 1:
+                    log("연결됨: %s" % addr[0])
+                if args.count and msg.get("last"):
+                    log("%s 와 %d회 주고받음 - 확인 끝" % (addr[0], seen[addr[0]]))
+                    if msg.get("stop"):
+                        return 0
+        except KeyboardInterrupt:
+            return 0
+
+    searching = args.leader == "auto"
+    if searching:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        leader = ("255.255.255.255", args.port)
+        log("연결 확인: 기준 PC를 같은 네트워크에서 찾는 중 (UDP %d)..." % args.port)
+    else:
+        leader = (args.leader, args.port)
+        log("연결 확인: 기준 PC %s:%d" % leader)
+    sock.settimeout(1.0)
+    rtts, lost = [], 0
+    for i in range(args.count):
+        t_send = time.monotonic()
+        ping = {"t": "ping", "c": t_send, "ready": False, "last": i == args.count - 1, "stop": args.stop_listener}
+        try:
+            sock.sendto(json.dumps(ping).encode("utf-8"), leader)
+            while True:
+                data, src = sock.recvfrom(2048)
+                m = json.loads(data.decode("utf-8"))
+                if m.get("t") == "state" and m.get("c") == t_send:
+                    break
+        except (socket.timeout, OSError, ValueError):
+            lost += 1
+            continue
+        rtts.append((time.monotonic() - t_send) * 1000.0)
+        if searching:
+            searching = False
+            leader = (src[0], args.port)
+            log("기준 PC를 찾았습니다: %s" % src[0])
+        time.sleep(0.1)
+    if not rtts:
+        log("실패: 기준 PC에서 응답이 없습니다.")
+        log("  1) 기준 PC에서 'check --listen' 또는 start-wall-lan.bat left 가 실행 중인지")
+        log("  2) 기준 PC 방화벽에서 UDP %d 수신이 허용돼 있는지 (install.ps1 -OpenFirewall)" % args.port)
+        log("  3) 두 PC가 같은 네트워크인지. 자동 찾기가 안 되면 --leader 에 IP 주소를 직접 넣으세요")
+        return 1
+    rtts.sort()
+    log("성공: %d회 중 %d회 응답 (유실 %d). 왕복 시간 최소 %.1f / 중앙 %.1f / 최대 %.1f ms"
+        % (args.count, len(rtts), lost, rtts[0], rtts[len(rtts) // 2], rtts[-1]))
+    spread = rtts[-1] - rtts[0]
+    if lost > args.count * 0.2 or spread > 50:
+        log("주의: 유실이 많거나 왕복 시간이 크게 흔들립니다. 유선 LAN 을 권합니다.")
+    return 0
+
+
 def main():
     # 출력을 파일로 돌렸을 때 한글을 못 쓰는 환경에서도 멈추지 않게 함
     for stream in (sys.stdout, sys.stderr):
@@ -445,8 +538,9 @@ def main():
         argv, mpv_args = argv[:i], argv[i + 1:]
 
     p = argparse.ArgumentParser(description="mpv 비디오 월 동기화 (같은 네트워크용)")
-    p.add_argument("role", choices=["leader", "follower"], help="leader=기준 PC, follower=따라오는 PC")
-    p.add_argument("--video", required=True, help="영상 파일 경로")
+    p.add_argument("role", choices=["leader", "follower", "check"],
+                   help="leader=기준 PC, follower=따라오는 PC, check=재생 없이 두 PC 사이 연결만 확인")
+    p.add_argument("--video", help="영상 파일 경로 (leader/follower 에서 필수)")
     p.add_argument("--leader", default="auto",
                    help="기준 PC의 IP 주소. 생략하면 같은 네트워크에서 자동으로 찾음")
     p.add_argument("--port", type=int, default=DEFAULT_PORT, help="UDP 포트 (기본 %d)" % DEFAULT_PORT)
@@ -466,6 +560,11 @@ def main():
     p.add_argument("--seek-threshold", type=float, default=SEEK_THRESHOLD, help=argparse.SUPPRESS)
     p.add_argument("--deadband", type=float, default=DEADBAND, help=argparse.SUPPRESS)
     p.add_argument("--report", type=float, default=5.0, help="상태를 출력하는 간격(초)")
+    p.add_argument("--offset", type=float, default=0.0,
+                   help="follower: 화면 표시 지연 보정(ms). 이 PC 화면이 늦게 보이면 양수, 빨리 보이면 음수")
+    p.add_argument("--listen", action="store_true", help="check: 기준 PC 쪽에서 응답 대기")
+    p.add_argument("--count", type=int, default=20, help="check: 주고받을 횟수 (기본 20)")
+    p.add_argument("--stop-listener", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     args.mpv_args = mpv_args
 
@@ -483,6 +582,10 @@ def main():
             p.error("--cell %s 은 --grid %s 범위를 벗어납니다 (0부터 셉니다)" % (args.cell, args.grid))
     if args.wait is None:
         args.wait = cols * rows - 1 if args.grid else 1
+    if args.role == "check":
+        return run_check(args)
+    if not args.video:
+        p.error("--video 영상파일경로 가 필요합니다")
     if not os.path.isfile(args.video):
         p.error("영상 파일이 없습니다: " + args.video)
 
