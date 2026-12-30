@@ -2,6 +2,8 @@
 
 [![test](https://github.com/changgi/dual-pc-video-wall/actions/workflows/test.yml/badge.svg)](https://github.com/changgi/dual-pc-video-wall/actions/workflows/test.yml)
 
+🌐 프로젝트 소개 페이지: https://changgi.github.io/dual-pc-video-wall/
+
 일체형 PC 2대를 나란히 놓고, 하나의 영상을 좌우로 이어서 동기화 재생하는 비디오 월 도구 모음입니다.
 
 ```
