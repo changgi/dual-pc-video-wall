@@ -323,6 +323,18 @@ class HelperScriptsTest(unittest.TestCase):
         self.assertIn('Join-Path $PSScriptRoot "start-wall-lan.bat"', text)
         self.assertIn('[Environment]::GetFolderPath("Startup")', text)
 
+    def test_lan_script_reads_local_settings_file(self):
+        text = read_text("scripts/start-wall-lan.bat")
+        self.assertIn('if exist "%~dp0wall-local.cfg" for /f "usebackq eol=# tokens=1,* delims=="', text)
+        # 미리 set 한 값이 파일보다 우선하고, 정해진 이름만 받는다
+        self.assertIn('for %%k in (GRID BEZEL LOOP PORT OFFSET_MS MPV MPV_ARGS) do if /i "%~1"=="%%k" if not defined %%k set "%%k=%~2"', text)
+
+    def test_local_settings_load_before_defaults_and_stay_out_of_git(self):
+        text = read_text("scripts/start-wall-lan.bat")
+        self.assertLess(text.index("wall-local.cfg"), text.index('if "%BEZEL%"=="" set "BEZEL=0"'))
+        self.assertIn("scripts/wall-local.cfg", read_text(".gitignore"))
+        self.assertIn("OFFSET_MS=", read_text("config/wall-local.cfg.example"))
+
     def test_sweep_video_moves_a_bar_across_the_width(self):
         self.assertIn("overlay=x='mod(t*W/2", read_text("scripts/make-test-video.ps1"))
 

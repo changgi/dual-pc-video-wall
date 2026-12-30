@@ -186,6 +186,20 @@ scripts\start-wall-lan.bat right "C:\Videos\myvideo.mp4" fill
 
 흰 세로 막대가 2초마다 왼쪽 끝에서 오른쪽 끝까지 지나가고, 1초·3초·5초...에 한가운데 이음매를 지납니다. 막대가 이음매에서 잠깐 사라졌다 나타나면 오른쪽이 늦은 것(양수로), 양쪽에 동시에 보이면 오른쪽이 빠른 것(음수로)입니다. 3840 폭 영상에서 막대는 1초에 1920픽셀을 가므로 33 ms(한 프레임) 어긋남이 약 64픽셀 틈으로 보입니다.
 
+## 맞춘 값을 PC에 저장하기 (설정 파일)
+
+현장에서 맞춘 테두리 보정값과 화면 지연 보정값은 PC마다 다릅니다. 매번 `set`으로 다시 넣지 않도록, PC마다 설정 파일 하나에 적어 둘 수 있습니다. 피아노를 조율한 뒤 그 상태가 악기에 남아 있는 것처럼, 한 번 맞춘 값이 그 PC에 남습니다.
+
+`config\wall-local.cfg.example`을 `scripts\wall-local.cfg`로 복사해 값을 고칩니다.
+
+```
+BEZEL=0.04
+OFFSET_MS=30
+LOOP=1
+```
+
+한 줄에 `이름=값`을 등호 앞뒤 띄어쓰기 없이 적습니다. 쓸 수 있는 이름은 `GRID`, `BEZEL`, `LOOP`, `PORT`, `OFFSET_MS`, `MPV`, `MPV_ARGS`입니다. 실행 전에 `set`으로 넣은 값이 있으면 그 값이 우선하므로, 파일은 그대로 두고 한 번만 다른 값으로 시험해 볼 수 있습니다. 이 파일은 `start-wall-lan.bat`만 읽고, 저장소에는 올라가지 않습니다(PC마다 달라야 하므로).
+
 ## PC를 켜면 바로 재생되게 (바로가기)
 
 전시처럼 매일 켜고 끄는 곳에서는 바로가기를 만들어 둡니다. `-Startup`을 붙이면 시작프로그램에 들어가 로그인과 함께 실행됩니다.
@@ -226,6 +240,7 @@ dual-pc-video-wall/
 │   ├── gate_selftest.py # 게이트 자기시험 — 결함을 넣어 실제로 멈추는지
 │   └── verify_doc_sync.py   # 문서–코드 수치 동기화 게이트
 └── config/
+    ├── wall-local.cfg.example  # PC마다 다른 보정값을 적어 두는 설정 파일의 본보기
     ├── mpv-left.conf    # (선택) mpv 기본 설정을 왼쪽용으로 고정
     └── mpv-right.conf   # (선택) 오른쪽용
 ```
@@ -356,7 +371,7 @@ Linux 한 대에서 mpv 여러 개를 화면 출력 없이 실행하고, 0.25초
 | `start-wall.bat`(Syncplay, 서버를 같은 컴퓨터에 띄움) 좌·우 실행 | - | ○ |
 | 화면 지연 보정(`--offset 100` → 측정 차이 약 100 ms) | ○ | ○ |
 | `check-network.bat` 좌·우, `make-shortcut.ps1`, 막대 시험 영상 생성 | - | ○ |
-| 회귀 시험 42개 (mpv 없이 도는 격자 계산·상수·배치 파일 검사) | ○ | ○ |
+| 회귀 시험 44개 (mpv 없이 도는 격자 계산·상수·배치 파일 검사) | ○ | ○ |
 | 게이트 자기시험(8케이스) · 문서–코드 수치 동기화 | ○ | - |
 
 합격 기준은 안정 구간에서 차이의 중앙값 40 ms, 90% 값 80 ms 이내입니다. 첫 실행(Windows Server, mpv 실물)에서 평소 재생 중앙값 0~7 ms, 격자 13~16 ms 가 나왔습니다.
@@ -376,13 +391,13 @@ Linux 한 대에서 mpv 여러 개를 화면 출력 없이 실행하고, 0.25초
 ## 🚦 게이트 (자기시험 · 문서 수치)
 
 ```bash
-python3 tests/test_wallsync.py               # 회귀 시험 42개 — mpv 없이 도는 격자 계산·상수·배치 파일 검사
+python3 tests/test_wallsync.py               # 회귀 시험 44개 — mpv 없이 도는 격자 계산·상수·배치 파일 검사
 python3 scripts/gate_selftest.py             # 게이트 자기시험 — 결함을 넣어 실제로 멈추는지(8케이스)
 python3 scripts/verify_doc_sync.py --gate    # 문서–코드 수치 동기화 — 지난 값이 현재 주장으로 남으면 실패
 ```
 
-`scripts/gate_selftest.json` 이 `tests/test_wallsync.py` 회귀 시험 42개를 결함 주입 대상으로 삼는다(격자 자르기 계산 · 반복 재생 경계 · 건너뛰기 문턱 · 오른쪽 음소거 · 방화벽 포트 · winget mpv 경로 · 화면 지연 보정).
-문서 수치는 `scripts/doc_sync_facts.json`(기본 포트 8765 · 상태 출력 5초마다 · 속도 조절 2~25% · 보정 0.5초 이내 · Syncplay 서버 8995 · 회귀 시험 42개 · 게이트 8케이스)을 저장소 실물과 대조한다.
+`scripts/gate_selftest.json` 이 `tests/test_wallsync.py` 회귀 시험 44개를 결함 주입 대상으로 삼는다(격자 자르기 계산 · 반복 재생 경계 · 건너뛰기 문턱 · 오른쪽 음소거 · 방화벽 포트 · winget mpv 경로 · 화면 지연 보정).
+문서 수치는 `scripts/doc_sync_facts.json`(기본 포트 8765 · 상태 출력 5초마다 · 속도 조절 2~25% · 보정 0.5초 이내 · Syncplay 서버 8995 · 회귀 시험 44개 · 게이트 8케이스)을 저장소 실물과 대조한다.
 
 ## 라이선스
 

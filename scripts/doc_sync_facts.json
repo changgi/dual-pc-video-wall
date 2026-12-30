@@ -116,13 +116,14 @@
       "id": "unit-tests",
       "project": "dual-pc-video-wall",
       "label": "mpv 없이 도는 회귀 시험 수 (tests/test_wallsync.py)",
-      "value": "42",
-      "as_of": "2026-12-28",
-      "source": "README 게이트 절 「회귀 시험 42개」 ↔ tests/test_wallsync.py 의 def test_ 메서드 수 = python3 tests/test_wallsync.py → 42 tests OK",
+      "value": "44",
+      "as_of": "2026-12-30",
+      "source": "README 게이트 절 「회귀 시험 44개」 ↔ tests/test_wallsync.py 의 def test_ 메서드 수 = python3 tests/test_wallsync.py → 44 tests OK",
       "stale": [
         "회귀 시험 32개",
-        "회귀 시험 41개",
-        "회귀 시험 43개"
+        "회귀 시험 42개",
+        "회귀 시험 43개",
+        "회귀 시험 45개"
       ],
       "severity": "fail",
       "why": "시험을 더하거나 지우면서 README 수를 안 고치면 어긋난다.",

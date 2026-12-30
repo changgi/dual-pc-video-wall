@@ -16,3 +16,6 @@ desktop.ini
 # Python
 __pycache__/
 *.pyc
+
+# PC마다 다른 현장 설정
+scripts/wall-local.cfg

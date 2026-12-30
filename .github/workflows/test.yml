@@ -80,6 +80,7 @@ jobs:
           ffmpeg -v error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=40" -pix_fmt yuv420p "$env:RUNNER_TEMP\wall test.mp4"
           $env:MPV_ARGS = "--vo=null --ao=null"
           $video = "$env:RUNNER_TEMP\wall test.mp4"
+          Set-Content -Path scripts\wall-local.cfg -Encoding ascii -Value "# local settings", "BEZEL=0.02", "OFFSET_MS=25", "NOT_ALLOWED=1"
           $l = Start-Process cmd -ArgumentList "/c", "scripts\start-wall-lan.bat left `"$video`" fill < NUL > `"$env:RUNNER_TEMP\left.log`" 2>&1" -PassThru -WindowStyle Hidden
           Start-Sleep 3
           $r = Start-Process cmd -ArgumentList "/c", "scripts\start-wall-lan.bat right `"$video`" fill 127.0.0.1 < NUL > `"$env:RUNNER_TEMP\right.log`" 2>&1" -PassThru -WindowStyle Hidden
@@ -90,6 +91,11 @@ jobs:
           "--- right ---"; Get-Content "$env:RUNNER_TEMP\right.log" -Encoding UTF8
           $status = @(Select-String -Path "$env:RUNNER_TEMP\right.log" -Pattern '[+-]\s*\d+ ms' -Encoding UTF8)
           if ($status.Count -lt 2) { "::error::follower printed no sync status lines"; exit 1 }
+          Remove-Item scripts\wall-local.cfg
+          $cfgB = @(Select-String -Path "$env:RUNNER_TEMP\right.log" -Pattern ': 0\.02\s*$' -Encoding UTF8)
+          $cfgO = @(Select-String -Path "$env:RUNNER_TEMP\right.log" -Pattern ': 25 ms' -Encoding UTF8)
+          if (-not $cfgB -or -not $cfgO) { "::error title=local settings::wall-local.cfg values were not applied"; exit 1 }
+          "::notice title=local settings::bezel 0.02 and offset 25 ms were read from wall-local.cfg"
           "::notice title=bat e2e::follower status lines: $($status.Count); last: $($status[-1].Line.Trim())"
       - name: check-network.bat (left + right)
         shell: pwsh

@@ -19,6 +19,8 @@ set "SIDE=%~1"
 set "VIDEO=%~2"
 set "MODE=%~3"
 set "LEADER=%~4"
+REM 이 PC 전용 설정 파일 (scripts\wall-local.cfg, 한 줄에 이름=값). 실행 전에 set 한 값이 우선
+if exist "%~dp0wall-local.cfg" for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%~dp0wall-local.cfg") do call :applycfg "%%a" "%%b"
 if "%MODE%"=="" set "MODE=half"
 if "%PORT%"=="" set "PORT=8765"
 if "%BEZEL%"=="" set "BEZEL=0"
@@ -70,6 +72,10 @@ echo 자동으로 못 찾는 PC에는 아래 IP 주소 중 같은 네트워크�
 for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /c:"IPv4"') do echo    %%a
 %PY% "%WALLSYNC%" leader --video "%VIDEO%" --mpv "%MPV%" %OPTS% -- %MPV_ARGS%
 if errorlevel 1 pause
+goto :eof
+
+:applycfg
+for %%k in (GRID BEZEL LOOP PORT OFFSET_MS MPV MPV_ARGS) do if /i "%~1"=="%%k" if not defined %%k set "%%k=%~2"
 goto :eof
 
 :usage
